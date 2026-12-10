@@ -19,7 +19,6 @@
   padding: 12px 20px;
   border: 1px solid var(--glass-line);
   border-radius: 28px;
-  overflow: hidden;
   background-color: var(--glass-tier-toolbar-bg);
   background-image: var(--glass-tier-toolbar-wash);
   backdrop-filter: var(--glass-tier-toolbar-blur);
@@ -308,6 +307,12 @@
     linear-gradient(135deg, transparent 45%, rgb(255 255 255 / 80%) 45% 56%, transparent 56%),
     var(--reader-accent);
   transform: scale(.94);
+}
+
+.bookmark-check input:focus-visible + span {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .bookmark-main {
@@ -1644,11 +1649,21 @@
   }
 
   .rail-item {
-    width: 54px;
+    width: 68px;
+    min-height: 52px;
+    padding: 7px 2px 11px;
   }
 
   .rail-item span {
-    display: none;
+    display: block;
+    max-width: 64px;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
   }
 
   .library-header {
@@ -1810,6 +1825,8 @@
   --glass-tier-modal-bg: rgb(255 247 232 / 90%);
   --glass-tier-modal-opaque: #fff7e8;
   --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 4%), transparent 65%);
+  --focus-ring-color: #6b4d18;
+  --focus-ring-halo: #fff7e8;
 }
 
 .reader-shell[data-color-preset="quiet"] {
@@ -1845,6 +1862,8 @@
   --glass-tier-modal-bg: rgb(255 253 247 / 90%);
   --glass-tier-modal-opaque: #fffdf7;
   --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 3%), transparent 65%);
+  --focus-ring-color: #46423c;
+  --focus-ring-halo: #fffdf7;
 }
 
 .reader-shell[data-color-preset="gray"] {
@@ -1880,6 +1899,8 @@
   --glass-tier-modal-bg: rgb(72 72 74 / 88%);
   --glass-tier-modal-opaque: #48484a;
   --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
+  --focus-ring-color: #d6d6dc;
+  --focus-ring-halo: #2b2b2b;
 }
 
 .reader-shell[data-color-preset="night"] {
@@ -1915,6 +1936,8 @@
   --glass-tier-modal-bg: rgb(43 43 48 / 88%);
   --glass-tier-modal-opaque: #2b2b30;
   --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 3%), transparent 65%);
+  --focus-ring-color: #b8b8be;
+  --focus-ring-halo: #000000;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -2193,7 +2216,9 @@
   flex-shrink: 0;
   transition: opacity var(--motion-fast) var(--ease-soft);
 }
-.notes-item:hover .notes-item-remove {
+.notes-item:hover .notes-item-remove,
+.notes-item:focus-within .notes-item-remove,
+.notes-item-remove:focus-visible {
   opacity: 1;
 }
 
@@ -2232,6 +2257,12 @@
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
+.search-panel-input-row:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+}
+
 .search-icon {
   color: var(--md-sys-color-on-surface-variant);
   flex-shrink: 0;
@@ -2243,7 +2274,11 @@
   background: none;
   border: none;
   color: var(--md-sys-color-on-surface);
-  outline: none;
+}
+
+.search-panel-input:focus-visible {
+  outline: var(--focus-ring-width) solid transparent;
+  box-shadow: none;
 }
 
 .search-count {
@@ -2422,7 +2457,6 @@
   color: var(--reader-ink, var(--md-sys-color-on-surface));
   font: inherit;
   line-height: 1.55;
-  outline: none;
   resize: vertical;
   box-shadow: var(--glass-specular-rim);
 }
@@ -2432,9 +2466,11 @@
 }
 
 .dialog-text-input:focus {
-  border-color: color-mix(in oklab, var(--md-sys-color-primary) 72%, var(--md-sys-color-outline));
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
   box-shadow:
-    0 0 0 3px color-mix(in oklab, var(--md-sys-color-primary) 16%, transparent),
+    0 0 0 var(--focus-ring-offset) var(--focus-ring-halo),
     var(--glass-specular-rim);
 }
 
@@ -2473,12 +2509,14 @@
   font-family: inherit;
   background: var(--md-sys-color-surface-container, #f4f4f4);
   color: var(--md-sys-color-on-surface);
-  outline: none;
   transition: border-color 150ms;
 }
 
 .meta-field input:focus {
-  border-color: var(--md-sys-color-primary, #1565c0);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 /* ═══ 拖放 overlay ══════════════════════════════════════════════════════════ */
@@ -2521,12 +2559,17 @@
     no-repeat right 8px center;
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
-  outline: none;
   height: 36px;
 }
 
 .sort-select:focus {
-  border-color: var(--md-sys-color-primary, #1565c0);
+  border-color: var(--focus-ring-color);
+}
+
+.sort-select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 /* ═══ 统计视图 ══════════════════════════════════════════════════════════════ */

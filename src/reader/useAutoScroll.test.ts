@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advanceScroll, applyAutoScrollStep, isAutoScrollInterruptEvent, resolveAutoScrollAxis, sanitizeAutoScrollSpeed } from "./useAutoScroll";
+import {
+  advanceScroll,
+  applyAutoScrollStep,
+  isAutoScrollInterruptEvent,
+  resolveAutoScrollAxis,
+  sanitizeAutoScrollSpeed,
+  shouldInterruptAutoScroll
+} from "./useAutoScroll";
 
 describe("advanceScroll", () => {
   it("advances whole pixels for a large enough frame", () => {
@@ -94,5 +101,52 @@ describe("sanitizeAutoScrollSpeed", () => {
   it("falls back to a comfortable speed for invalid values", () => {
     expect(sanitizeAutoScrollSpeed(Number.NaN)).toBe(40);
     expect(sanitizeAutoScrollSpeed(Number.POSITIVE_INFINITY)).toBe(40);
+  });
+});
+
+describe("shouldInterruptAutoScroll", () => {
+  const createTarget = (matchesSelector?: string) =>
+    ({
+      closest: (selector: string) => (matchesSelector && selector === matchesSelector ? {} : null)
+    }) as unknown as EventTarget;
+
+  it("ignores Space and speed adjustment keys on keydown", () => {
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: " " })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: "," })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: "." })).toBe(false);
+  });
+
+  it("ignores keydown events targeting editable inputs", () => {
+    const editableTarget = createTarget("input, textarea, select, [contenteditable='true']");
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: "ArrowDown", target: editableTarget })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: "Escape", target: editableTarget })).toBe(false);
+  });
+
+  it("interrupts on non-control keydown events", () => {
+    const readerTarget = createTarget();
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: "ArrowDown", target: readerTarget })).toBe(true);
+    expect(shouldInterruptAutoScroll({ type: "keydown", key: "Escape", target: readerTarget })).toBe(true);
+  });
+
+  it("ignores pointerdown and touchstart inside auto-scroll controls", () => {
+    const controlTarget = createTarget("[data-auto-scroll-control='true']");
+    const nestedTextTarget = { parentElement: controlTarget } as unknown as EventTarget;
+
+    expect(shouldInterruptAutoScroll({ type: "pointerdown", target: controlTarget })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "touchstart", target: controlTarget })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "pointerdown", target: nestedTextTarget })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "touchstart", target: nestedTextTarget })).toBe(false);
+  });
+
+  it("interrupts on pointerdown, touchstart, and wheel on reader content", () => {
+    const contentTarget = createTarget();
+    expect(shouldInterruptAutoScroll({ type: "pointerdown", target: contentTarget })).toBe(true);
+    expect(shouldInterruptAutoScroll({ type: "touchstart", target: contentTarget })).toBe(true);
+    expect(shouldInterruptAutoScroll({ type: "wheel", target: contentTarget })).toBe(true);
+  });
+
+  it("returns false for non-interrupt event types", () => {
+    expect(shouldInterruptAutoScroll({ type: "mousemove" })).toBe(false);
+    expect(shouldInterruptAutoScroll({ type: "resize" })).toBe(false);
   });
 });

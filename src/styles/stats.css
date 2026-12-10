@@ -561,6 +561,12 @@
   pointer-events: none;
 }
 
+.reader-shell.controls-hidden .reader-scrubber:focus-within {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
 .reader-shell.immersive .reader-scrubber {
   display: none;
 }
@@ -571,6 +577,11 @@
   height: 2px;
   background: color-mix(in oklab, var(--reader-ink) 18%, transparent);
   border-radius: 1px;
+}
+
+.reader-scrubber-track:focus-visible {
+  outline: 2px solid var(--reader-accent);
+  outline-offset: 6px;
 }
 
 .reader-scrubber-fill {

@@ -32,9 +32,11 @@ export function NotesPanel({
             {h.note && <p className="notes-item-note">{h.note}</p>}
           </div>
           <button
+            type="button"
             className="icon-button pressable notes-item-remove"
             onClick={() => onRemove([h.id])}
             title="删除"
+            aria-label="删除"
           >
             <Trash2 size={14} />
           </button>

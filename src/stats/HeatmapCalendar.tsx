@@ -123,7 +123,7 @@ export function HeatmapCalendar({
             y={LABEL_HEIGHT - 4}
             fontSize="10"
             textAnchor={alignEnd ? "end" : "start"}
-            fill="var(--md-sys-color-on-surface-variant, var(--reader-muted, #607984))"
+            fill="var(--md-sys-color-on-surface-variant, var(--reader-muted))"
           >
             {label}
           </text>

@@ -1,12 +1,21 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
-    name: "NatsuReader",
+    name: "NatsuMac",
+    defaultLocalization: "en",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v15)
     ],
     products: [
+        .library(
+            name: "NatsuMacCore",
+            targets: ["NatsuMacCore"]
+        ),
+        .executable(
+            name: "NatsuMac",
+            targets: ["NatsuMac"]
+        ),
         .library(
             name: "NatsuCore",
             targets: ["NatsuCore"]
@@ -20,6 +29,20 @@ let package = Package(
         .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.19")
     ],
     targets: [
+        .target(
+            name: "NatsuMacCore",
+            path: "Sources/NatsuMacCore"
+        ),
+        .executableTarget(
+            name: "NatsuMac",
+            dependencies: ["NatsuMacCore"],
+            path: "Sources/NatsuMac"
+        ),
+        .testTarget(
+            name: "NatsuMacTests",
+            dependencies: ["NatsuMacCore"],
+            path: "Tests/NatsuMacTests"
+        ),
         .target(
             name: "CLibMobi",
             path: "Sources/CLibMobi",
@@ -35,14 +58,20 @@ let package = Package(
                 "CLibMobi",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
-            path: "Sources/NatsuCore"
+            path: "Sources/NatsuCore",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
         ),
         .target(
             name: "NatsuReaderUI",
             dependencies: [
                 "NatsuCore"
             ],
-            path: "Sources/NatsuReaderUI"
+            path: "Sources/NatsuReaderUI",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
         ),
         .testTarget(
             name: "NatsuCoreTests",
@@ -50,7 +79,10 @@ let package = Package(
                 "NatsuCore",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
-            path: "Tests/NatsuCoreTests"
+            path: "Tests/NatsuCoreTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
         )
     ]
 )

@@ -4,8 +4,10 @@ import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderStat
 describe("isPdfRenderCancellation", () => {
   it("treats abort and pdf.js rendering cancellation errors as normal cancellation", () => {
     expect(isPdfRenderCancellation(new DOMException("aborted", "AbortError"))).toBe(true);
+    expect(isPdfRenderCancellation({ name: "AbortException", message: "TextLayer task cancelled." })).toBe(true);
     expect(isPdfRenderCancellation({ name: "RenderingCancelledException", message: "cancelled" })).toBe(true);
     expect(isPdfRenderCancellation(new Error("Render task was cancelled"))).toBe(true);
+    expect(isPdfRenderCancellation(new Error("TextLayer task cancelled."))).toBe(true);
   });
 
   it("does not treat real render failures as cancellation", () => {

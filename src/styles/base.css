@@ -717,48 +717,6 @@ button {
   color: var(--reader-accent);
 }
 
-.morph-lines {
-  position: absolute;
-  inset: 9px auto 9px 13px;
-  z-index: 1;
-  width: 26px;
-  pointer-events: none;
-  transform: translateX(0);
-  transition: transform var(--motion-medium) var(--ease-spring);
-}
-
-.morph-lines i {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: var(--reader-accent);
-  transition:
-    transform var(--motion-medium) var(--ease-spring),
-    width var(--motion-medium) var(--ease-spring),
-    opacity var(--motion-medium) var(--ease-soft);
-}
-
-.morph-lines i:nth-child(1) { transform: translate(0, 0); }
-.morph-lines i:nth-child(2) { transform: translate(13px, 0); }
-.morph-lines i:nth-child(3) { transform: translate(0, 13px); }
-.morph-lines i:nth-child(4) { transform: translate(13px, 13px); }
-
-.morph-lines.list {
-  transform: translateX(42px);
-}
-
-.morph-lines.list i {
-  width: 20px;
-  height: 4px;
-  border-radius: 999px;
-}
-
-.morph-lines.list i:nth-child(1) { transform: translate(0, 1px); }
-.morph-lines.list i:nth-child(2) { transform: translate(0, 8px); }
-.morph-lines.list i:nth-child(3) { transform: translate(0, 15px); }
-.morph-lines.list i:nth-child(4) { transform: translate(0, 22px); opacity: 0; }
-
 .loading-strip {
   display: flex;
   align-items: center;

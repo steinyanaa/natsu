@@ -1759,11 +1759,21 @@
   }
 
   .rail-item {
-    width: 54px;
+    width: 68px;
+    min-height: 52px;
+    padding: 7px 2px 11px;
   }
 
   .rail-item span {
-    display: none;
+    display: block;
+    max-width: 64px;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
   }
 
   .library-header {

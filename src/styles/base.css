@@ -26,6 +26,10 @@
   --reader-placeholder-tint: color-mix(in oklab, var(--reader-accent) 12%, var(--reader-paper));
   --reader-placeholder-glow: color-mix(in oklab, var(--reader-warm) 22%, transparent);
   --reader-placeholder-line: color-mix(in oklab, var(--reader-ink) 8%, transparent);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: #0b5d80;
+  --focus-ring-halo: #ffffff;
 }
 
 :root[data-theme="ramune"] {
@@ -43,6 +47,8 @@
   --reader-warm: #ffb5c7;
   --reader-paper: #fffefa;
   --cover-shade: rgb(15 39 48 / 78%);
+  --focus-ring-color: #0b5d80;
+  --focus-ring-halo: #ffffff;
 }
 
 :root[data-theme="seaside"] {
@@ -60,6 +66,8 @@
   --reader-warm: #ffb08f;
   --reader-paper: #fffaf0;
   --cover-shade: rgb(12 50 47 / 78%);
+  --focus-ring-color: #0d6253;
+  --focus-ring-halo: #fffdf6;
 }
 
 :root[data-theme="natsumatsuri"] {
@@ -80,6 +88,8 @@
   --cover-shade: rgb(5 9 22 / 78%);
   --shadow-soft: 0 24px 70px rgb(0 0 0 / 24%);
   --shadow-tight: 0 10px 28px rgb(0 0 0 / 24%);
+  --focus-ring-color: #ffc56b;
+  --focus-ring-halo: #101831;
 }
 
 :root[data-theme="google-night"] {
@@ -104,6 +114,8 @@
   --glass-bg: color-mix(in oklab, var(--md-sys-color-surface) 70%, transparent);
   --glass-line: color-mix(in oklab, white 14%, var(--md-sys-color-outline-variant));
   --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 12%), transparent 48%);
+  --focus-ring-color: #8ab4f8;
+  --focus-ring-halo: #111418;
 }
 
 * {
@@ -133,10 +145,27 @@ button {
   color: inherit;
 }
 
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid color-mix(in oklab, var(--reader-accent) 40%, white);
-  outline-offset: 3px;
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible,
+  .search-box:focus-within,
+  .bookmark-check input:focus-visible + span {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  .search-panel-input-row:focus-within,
+  .command-search-row:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    box-shadow: none;
+  }
 }
 
 .gooey-filter {
@@ -174,6 +203,7 @@ input:focus-visible {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   pointer-events: none;
   background: var(--glass-highlight);
   opacity: .35;
@@ -374,9 +404,11 @@ input:focus-visible {
 }
 
 .search-box:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 35%),
-    0 0 0 5px color-mix(in oklab, var(--reader-accent) 12%, transparent);
+    0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
   transform: translateY(-1px);
 }
 
@@ -384,9 +416,13 @@ input:focus-visible {
   width: 100%;
   min-width: 0;
   border: 0;
-  outline: 0;
   background: transparent;
   color: var(--reader-ink);
+}
+
+.search-box input:focus-visible {
+  outline: var(--focus-ring-width) solid transparent;
+  box-shadow: none;
 }
 
 .primary-button,
@@ -507,7 +543,6 @@ input:focus-visible {
   padding: 4px;
   border-radius: 10px;
   background: color-mix(in oklab, var(--reader-ink) 6%, transparent);
-  overflow: hidden;
 }
 
 .segmented-control::after {
@@ -546,6 +581,10 @@ input:focus-visible {
 .segmented-control button.selected {
   color: var(--reader-ink);
   animation: segment-label-pop 360ms var(--ease-drop) both;
+}
+
+.segmented-control button:focus-visible {
+  z-index: 2;
 }
 
 .segmented-indicator {

@@ -249,7 +249,6 @@
   padding: 0 14px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
-  outline: 0;
   background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
   color: var(--reader-ink);
 }
@@ -266,7 +265,6 @@
   padding: 12px 14px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
-  outline: 0;
   background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
   color: var(--reader-ink);
   font: 12px/1.55 "Cascadia Code", "SFMono-Regular", Consolas, monospace;
@@ -470,7 +468,6 @@
   padding: 12px 14px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
-  outline: 0;
   background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
   color: var(--reader-ink);
   font: 12px/1.55 "Cascadia Code", "SFMono-Regular", Consolas, monospace;

@@ -282,13 +282,23 @@
   color: var(--md-sys-color-on-surface-variant);
 }
 
+.command-search-row:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+}
+
 .command-input {
   flex: 1;
   border: none;
   background: transparent;
   font-size: 17px;
   color: var(--md-sys-color-on-surface);
-  outline: none;
+}
+
+.command-input:focus-visible {
+  outline: var(--focus-ring-width) solid transparent;
+  box-shadow: none;
 }
 
 .command-input::placeholder {
@@ -500,12 +510,14 @@
   font-size: 15px;
   font-weight: 600;
   text-align: center;
-  outline: none;
   transition: border-color 150ms;
 }
 
 .setting-number-input:focus {
-  border-color: var(--md-sys-color-primary);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .setting-unit {
@@ -983,11 +995,13 @@
   font-size: 13px;
   background: var(--md-sys-color-surface-container-lowest, #fff);
   color: var(--md-sys-color-on-surface, #1c1b1f);
-  outline: none;
   transition: border-color 150ms;
 }
 .source-input:focus {
-  border-color: var(--md-sys-color-primary, #1565c0);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .btn-primary.small,

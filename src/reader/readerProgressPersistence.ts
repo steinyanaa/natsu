@@ -26,3 +26,44 @@ export function shouldPersistProgress(
 ): boolean {
   return Math.abs(lastSavedPercent - pending.percent) >= epsilon;
 }
+
+export interface FlushPendingProgressOptions {
+  bookId: string;
+  latestProgress: ReaderProgress;
+  lastSavedPercent: number;
+  clearPendingTimer: () => void;
+  markSavedPercent: (percent: number) => void;
+  saveProgress: (bookId: string, progress: ReaderProgress) => Promise<unknown>;
+  epsilon?: number;
+}
+
+export async function flushPendingProgress({
+  bookId,
+  latestProgress,
+  lastSavedPercent,
+  clearPendingTimer,
+  markSavedPercent,
+  saveProgress,
+  epsilon = PROGRESS_PERCENT_EPSILON
+}: FlushPendingProgressOptions): Promise<boolean> {
+  clearPendingTimer();
+  if (!shouldPersistProgress(lastSavedPercent, latestProgress, epsilon)) {
+    return false;
+  }
+  markSavedPercent(latestProgress.percent);
+  await saveProgress(bookId, latestProgress);
+  return true;
+}
+
+export async function flushProgressBeforeBack(
+  options: FlushPendingProgressOptions,
+  onBack: () => void
+): Promise<void> {
+  try {
+    await flushPendingProgress(options);
+  } catch {
+    // Do not block navigating back if saving progress fails.
+  } finally {
+    onBack();
+  }
+}

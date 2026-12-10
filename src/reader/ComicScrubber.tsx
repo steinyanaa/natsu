@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
+import { comicScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
 import { clampScrubberTooltipLeft } from "./selectionMenuState";
 
 const COMIC_PREVIEW_WIDTH = 124;
@@ -14,7 +15,8 @@ export function ComicScrubber({
   currentPage,
   rtl,
   onSeek,
-  requestThumb
+  requestThumb,
+  onFocusCapture
 }: {
   /** Total pages. */
   pageCount: number;
@@ -23,6 +25,7 @@ export function ComicScrubber({
   rtl: boolean;
   onSeek: (pageIndex: number) => void;
   requestThumb: (index: number) => string | undefined;
+  onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; page: number } | undefined>();
@@ -66,6 +69,17 @@ export function ComicScrubber({
     draggingRef.current = false;
   }, []);
 
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const nextPage = scrubberKeyNextIndex(currentPage, pageCount, e.key, { rtl });
+      if (nextPage === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onSeek(nextPage);
+    },
+    [currentPage, onSeek, pageCount, rtl]
+  );
+
   if (pageCount <= 1) return null;
 
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
@@ -77,22 +91,25 @@ export function ComicScrubber({
       ? `${clampScrubberTooltipLeft(hover.x, trackWidth, COMIC_PREVIEW_WIDTH)}px`
       : `${hover.x * 100}%`
     : undefined;
+  const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
 
   return (
-    <div className="comic-scrubber" aria-hidden>
+    <div className="comic-scrubber" onFocusCapture={onFocusCapture}>
       <div
         ref={trackRef}
         className="comic-scrubber-track"
+        {...sliderA11y}
+        onKeyDown={handleKeyDown}
         onPointerDown={handleDown}
         onPointerMove={handleMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onPointerLeave={() => !draggingRef.current && setHover(undefined)}
       >
-        <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} />
-        <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} />
+        <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} aria-hidden="true" />
+        <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} aria-hidden="true" />
         {hover && (
-          <div className="comic-scrubber-preview" style={{ left: previewLeftStyle }}>
+          <div className="comic-scrubber-preview" style={{ left: previewLeftStyle }} aria-hidden="true">
             <div className="comic-scrubber-thumb">
               {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
             </div>

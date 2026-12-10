@@ -8,12 +8,24 @@
  * search over those offsets — O(log n) and exact.
  */
 
-/** Prefix sums of spread heights; length is `heights.length + 1`, leading 0. */
-export function cumulativeOffsets(heights: number[]): number[] {
+/** Shared CSS Grid row gap (px) for `.pdf-pages` and `.comic-pages`. */
+export const PAGED_GRID_GAP = 28;
+
+/** Shared CSS Grid top padding (px) for `.pdf-pages` and `.comic-pages`. */
+export const PAGED_GRID_TOP_PAD = 82;
+
+/**
+ * Prefix sums of spread heights with optional inter-item CSS Grid `gap`;
+ * length is `heights.length + 1`, leading 0. Every item before the last adds
+ * `gap` so `offsets[i]` matches item `i`'s start offset relative to `topPad`.
+ */
+export function cumulativeOffsets(heights: number[], gap = 0): number[] {
   const offsets = new Array<number>(heights.length + 1);
+  const itemGap = Math.max(0, gap);
   offsets[0] = 0;
   for (let i = 0; i < heights.length; i += 1) {
-    offsets[i + 1] = offsets[i] + Math.max(0, heights[i] ?? 0);
+    const trailingGap = i < heights.length - 1 ? itemGap : 0;
+    offsets[i + 1] = offsets[i] + Math.max(0, heights[i] ?? 0) + trailingGap;
   }
   return offsets;
 }
@@ -68,4 +80,45 @@ export function findSpreadRange(
 /** Index of the spread containing `scrollTop`, clamped to `[0, n-1]`. */
 export function anchorSpread(offsets: number[], scrollTop: number): number {
   return lowerSpread(offsets, scrollTop);
+}
+
+export interface UniformPageRangeParams {
+  pageCount: number;
+  pageHeight: number;
+  gap: number;
+  topPad: number;
+  viewportTop: number;
+  viewportHeight: number;
+  overscan: number;
+}
+
+/**
+ * Inclusive `[visibleStart, visibleEnd]` page range for a uniform-height CSS
+ * Grid scroller (e.g. `PdfPane`). Subtracts `topPad` from viewport bounds and
+ * divides by `pageHeight + gap` before applying `overscan` and clamping to
+ * `[0, pageCount - 1]`. Returns `[0, -1]` when `pageCount <= 0` or
+ * `pageHeight + gap <= 0`.
+ */
+export function findUniformPageRange({
+  pageCount,
+  pageHeight,
+  gap,
+  topPad,
+  viewportTop,
+  viewportHeight,
+  overscan
+}: UniformPageRangeParams): [number, number] {
+  const stride = pageHeight + gap;
+  if (pageCount <= 0 || stride <= 0) return [0, -1];
+
+  const pad = Math.max(0, overscan);
+  const contentTop = viewportTop - topPad;
+  const contentBottom = viewportTop + viewportHeight - topPad;
+
+  const rawStart = Math.min(pageCount - 1, Math.max(0, Math.floor(contentTop / stride)));
+  const rawEnd = Math.min(pageCount - 1, Math.max(0, Math.ceil(contentBottom / stride)));
+
+  const visibleStart = Math.max(0, rawStart - pad);
+  const visibleEnd = Math.min(pageCount - 1, rawEnd + pad);
+  return [visibleStart, visibleEnd < visibleStart ? visibleStart : visibleEnd];
 }

@@ -199,24 +199,13 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 34%), transparent);
-  transform: translateX(-120%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 22%), transparent);
   opacity: .48;
-  animation: progress-sweep 1800ms var(--ease-shutter) infinite;
 }
 
 .reader-progress span {
   position: relative;
   z-index: 1;
-}
-
-@keyframes progress-sweep {
-  0%, 44% {
-    transform: translateX(-120%);
-  }
-  70%, 100% {
-    transform: translateX(120%);
-  }
 }
 
 .bookmark-pop:active svg {
@@ -455,6 +444,18 @@
   flex-basis: 30px;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .reader-bottom-stack {
   position: fixed;
   left: 50%;
@@ -473,7 +474,26 @@
   pointer-events: auto;
 }
 
+.reader-bottom-stack > .reader-toast-region {
+  pointer-events: none;
+}
+
+.reader-toast-region {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.reader-toast-region:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 .reader-toast {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -484,11 +504,9 @@
   box-shadow: var(--shadow-tight);
   font-size: 13px;
   font-weight: 900;
-  animation: toast-pop 1600ms var(--ease-drop) both;
-}
-
-.reader-toast.actionable {
-  animation-duration: 5000ms;
+  opacity: 1;
+  pointer-events: auto;
+  animation: toast-pop 220ms var(--ease-drop) both;
 }
 
 .reader-toast-action {
@@ -498,10 +516,31 @@
   color: inherit;
   font: inherit;
   background: rgb(255 255 255 / 16%);
+  cursor: pointer;
 }
 
 .reader-toast-action:hover,
 .reader-toast-action:focus-visible {
+  background: rgb(255 255 255 / 26%);
+}
+
+.reader-toast-close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  background: rgb(255 255 255 / 14%);
+  cursor: pointer;
+}
+
+.reader-toast-close:hover,
+.reader-toast-close:focus-visible {
   background: rgb(255 255 255 / 26%);
 }
 
@@ -587,8 +626,7 @@
 
 @keyframes toast-pop {
   0% { opacity: 0; transform: translateY(12px) scale(.94); }
-  18%, 82% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(8px) scale(.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* 左栏注释列表面板 */
@@ -1546,7 +1584,8 @@
   z-index: var(--z-reader-controls);
 }
 
-.reader-shell.controls-visible .comic-scrubber {
+.reader-shell.controls-visible .comic-scrubber,
+.comic-scrubber:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1559,6 +1598,11 @@
   background: color-mix(in srgb, var(--md-sys-color-on-surface, #444) 22%, transparent);
   cursor: pointer;
   touch-action: none;
+}
+
+.comic-scrubber-track:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #35a7d8);
+  outline-offset: 6px;
 }
 
 .comic-scrubber-fill {
@@ -2001,6 +2045,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .reader-toast {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
   .loading-stagger,
   .loading-stagger span,
   .loading-stagger::before,
@@ -2011,6 +2060,12 @@
     animation: none !important;
     transform: none !important;
   }
+}
+
+.reduce-motion .reader-toast,
+[data-motion="reduced"] .reader-toast {
+  animation: none !important;
+  opacity: 1 !important;
 }
 
 .reduce-motion .loading-stagger,
@@ -2157,11 +2212,17 @@
 }
 
 /* ── 快捷键面板 ── */
+dialog.modal-dialog.keymap-hint-dialog[open] {
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 80px 24px 24px;
+}
+
+dialog.modal-dialog.keymap-hint-dialog::backdrop {
+  background: transparent;
+}
+
 .keymap-hint {
-  position: fixed;
-  top: 80px;
-  right: 24px;
-  z-index: var(--z-popover);
   width: 280px;
   padding: 14px 16px 12px;
   border-radius: 14px;
@@ -2178,6 +2239,20 @@
   align-items: center;
   margin-bottom: 8px;
   font-weight: 700;
+}
+.keymap-hint-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid color-mix(in oklab, var(--reader-ink, #000) 10%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.keymap-hint-list li.keymap-disabled {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 .keymap-hint-list {
   list-style: none;
@@ -2404,16 +2479,24 @@
 .notes-item-remove:focus-visible {
   opacity: 1;
 }
+.notes-item-remove:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+@media (hover: none), (pointer: coarse) {
+  .notes-item-remove {
+    opacity: 1;
+  }
+}
 
 /* ── 全书搜索面板 ── */
-.search-panel-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
+dialog.modal-dialog.search-panel-overlay[open] {
   align-items: flex-start;
   justify-content: center;
   padding-top: 80px;
+}
+
+dialog.modal-dialog.search-panel-overlay::backdrop {
   background: rgb(0 0 0 / 24%);
   backdrop-filter: blur(4px);
 }
@@ -2591,6 +2674,32 @@
 }
 
 /* ═══ 删除确认 / 元数据编辑 弹窗 ═══════════════════════════════════════════ */
+dialog.modal-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: auto;
+}
+
+dialog.modal-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+dialog.modal-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+  animation: fade-in 160ms ease;
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;

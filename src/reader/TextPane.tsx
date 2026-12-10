@@ -12,7 +12,7 @@ import { DictionaryPopover } from "./DictionaryPopover";
 import { applyHighlightToDOM, selectionToHighlightData } from "./highlightUtils";
 import { imageUrlsFromHtml } from "./htmlMedia";
 import type { AnchorJumpRequest, JumpRequest } from "./types";
-import { editableEventTarget, nowProgress, readerFontStack } from "./utils";
+import { nowProgress, readerFontStack } from "./utils";
 import { estimateChapterHeight } from "./chapterHeight";
 import {
   buildPagedChapterOffsetIndex,
@@ -88,6 +88,7 @@ export function TextPane({
   highlights,
   onHighlightSave,
   onHighlightRemove,
+  onRegisterPageTurn,
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
@@ -102,6 +103,7 @@ export function TextPane({
   highlights?: Highlight[];
   onHighlightSave?: (highlight: Highlight) => void;
   onHighlightRemove?: (highlightIds: string[]) => void;
+  onRegisterPageTurn?: (handler: ((direction: 1 | -1) => void) | null) => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const restoredRef = useRef(false);
@@ -1108,30 +1110,19 @@ export function TextPane({
   }, [anchorJumpRequest, epubDoc, scrollToTarget]);
 
   useEffect(() => {
-    if (!epubDoc) {
+    if (!onRegisterPageTurn) {
       return;
     }
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (editableEventTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey) {
-        return;
-      }
+    if (!epubDoc) {
+      onRegisterPageTurn(null);
+      return;
+    }
 
-      if (["PageDown", "ArrowRight", " "].includes(event.key)) {
-        event.preventDefault();
-        nudgePage(1);
-      }
+    onRegisterPageTurn(nudgePage);
 
-      if (["PageUp", "ArrowLeft"].includes(event.key)) {
-        event.preventDefault();
-        nudgePage(-1);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [epubDoc, nudgePage]);
+    return () => onRegisterPageTurn(null);
+  }, [epubDoc, nudgePage, onRegisterPageTurn]);
 
   const pinNote = useCallback(
     (targetId: string, rawLabel: string, refId?: string) => {

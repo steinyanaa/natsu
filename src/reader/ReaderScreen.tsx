@@ -1,8 +1,10 @@
 import { ArrowLeft, Bookmark, BookmarkCheck, Keyboard, MoreVertical, PanelLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { TextInputDialog } from "../components/TextInputDialog";
+import { ToastRegion, useToast } from "../components/ToastRegion";
 import { createTranslator } from "../i18n";
 import { BookmarkManager } from "./BookmarkManager";
 import { KeymapHint } from "./KeymapHint";
@@ -16,7 +18,7 @@ import { TocTree } from "./TocTree";
 import { useReaderChrome } from "./useReaderChrome";
 import { useSwipeGesture } from "./useSwipeGesture";
 import type { AnchorJumpRequest, JumpRequest } from "./types";
-import { editableEventTarget, nowProgress, percentLabel } from "./utils";
+import { editableEventTarget, interactiveEventTarget, nowProgress, percentLabel } from "./utils";
 import { LoadingState } from "./ReaderState";
 import type { BookRecord, Bookmark as BookmarkRecord, GoalStats, Highlight, ParsedTextDocument, ReaderPreferences, ReaderProgress, TocItem } from "../types";
 import { useAutoScroll } from "./useAutoScroll";
@@ -26,21 +28,21 @@ import { ExportSheet } from "../export/ExportSheet";
 import { exportMarkdown, exportAnkiTsv } from "../export/annotationExporter";
 import { readerNotesExportFileName } from "../export/exportFilename";
 import { captureRemovedBookmarks } from "./bookmarkUndo";
+import { consumeJumpRequest } from "./comicJump";
 import { shouldRevealChromeOnFocus } from "./readerChromeA11y";
-import { readerToastA11y } from "./readerToastA11y";
-import { readerKeyboardScrollDirection } from "./readerKeyboardNavigation";
-import { shouldPersistProgress, shouldUpdateProgressState } from "./readerProgressPersistence";
+import { resolveReaderKeyAction } from "./readerKeyboardNavigation";
+import {
+  flushPendingProgress,
+  flushProgressBeforeBack,
+  shouldPersistProgress,
+  shouldUpdateProgressState
+} from "./readerProgressPersistence";
 import { shouldPersistReadingSession } from "./readingSessionPersistence";
 import { formatChapterEta } from "./chapterEta";
 import { shouldRevealChromeFromPointer } from "./readerChromePointer";
 import { resolveTurnDistance } from "./pageTurnDistance";
 
 type ReaderPanelTab = "contents" | "bookmarks" | "notes";
-interface ReaderToast {
-  message: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}
 const loadSettingsPanel = () => import("../settings/SettingsPanel");
 const SettingsPanel = lazy(() =>
   loadSettingsPanel().then((module) => ({ default: module.SettingsPanel }))
@@ -75,7 +77,7 @@ export function ReaderScreen({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [selectedBookmarks, setSelectedBookmarks] = useState<Set<string>>(new Set());
-  const [toast, setToast] = useState<ReaderToast | undefined>();
+  const { toast, showToast, dismissToast, pauseToast, resumeToast } = useToast();
   const [jumpRequest, setJumpRequest] = useState<JumpRequest>();
   const [anchorJumpRequest, setAnchorJumpRequest] = useState<AnchorJumpRequest>();
   const [chapterEta, setChapterEta] = useState("");
@@ -130,7 +132,21 @@ export function ReaderScreen({
     void window.readerApi.getGoalStats().then(setGoalStats);
   }, []);
 
-  const handleBack = useCallback(() => {
+  const handleBack = useCallback(async () => {
+    const flushOptions = {
+      bookId: book.id,
+      latestProgress: latestProgressRef.current,
+      lastSavedPercent: lastSavedPercentRef.current,
+      clearPendingTimer: () => {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = undefined;
+      },
+      markSavedPercent: (percent: number) => {
+        lastSavedPercentRef.current = percent;
+      },
+      saveProgress: (id: string, next: ReaderProgress) => window.readerApi.saveProgress(id, next)
+    };
+
     const elapsedMins = (Date.now() - sessionStartRef.current) / 60_000;
     const today = new Date().toDateString();
     const lastShown = localStorage.getItem("lastSummaryDate");
@@ -140,12 +156,18 @@ export function ReaderScreen({
       elapsedMins >= 5 &&
       lastShown !== today
     ) {
+      try {
+        await flushPendingProgress(flushOptions);
+      } catch {
+        // Do not block summary display if saving progress fails.
+      }
       localStorage.setItem("lastSummaryDate", today);
       setShowSummary(true);
       return;
     }
-    onBack();
-  }, [onBack, preferences.wellness]);
+
+    await flushProgressBeforeBack(flushOptions, onBack);
+  }, [book.id, onBack, preferences.wellness]);
 
   const toggleSettings = useCallback(() => {
     if (settingsOpen) {
@@ -220,15 +242,18 @@ export function ReaderScreen({
       onBookUpdated(updated);
       setPanelTab("bookmarks");
       setTocOpen(true);
-      setToast({ message: t("bookmarkAdded") });
-      window.setTimeout(() => setToast(undefined), 1600);
+      showToast({ message: t("bookmarkAdded") });
     }
-  }, [book.id, onBookUpdated, progress, t]);
+  }, [book.id, onBookUpdated, progress, showToast, t]);
 
   const jumpToBookmark = useCallback((bookmark: BookmarkRecord) => {
     setJumpRequest({ progress: bookmark.progress, token: Date.now() });
     setProgress(bookmark.progress);
     setTocOpen(false);
+  }, []);
+
+  const handleJumpHandled = useCallback((token: number) => {
+    setJumpRequest((current) => consumeJumpRequest(current, token));
   }, []);
 
   const jumpToToc = useCallback((targetId: string) => {
@@ -281,11 +306,10 @@ export function ReaderScreen({
         onBookUpdated(updated);
         setSelectedBookmarks(new Set());
         if (removed.length) {
-          setToast({
+          showToast({
             message: `已删除 ${removed.length} 个书签`,
             actionLabel: "撤销",
             onAction: () => {
-              setToast(undefined);
               void (async () => {
                 let next = updated;
                 for (const bookmark of removed) {
@@ -298,11 +322,10 @@ export function ReaderScreen({
               })();
             }
           });
-          window.setTimeout(() => setToast(undefined), 5000);
         }
       }
     },
-    [book.bookmarks, book.id, onBookUpdated]
+    [book.bookmarks, book.id, onBookUpdated, showToast]
   );
 
   const saveHighlight = useCallback(async (highlight: Highlight) => {
@@ -336,11 +359,20 @@ export function ReaderScreen({
     );
   }, []);
 
-  const autoScroll = useAutoScroll(findReaderScroller, preferences.autoScrollSpeed ?? 40);
+  const {
+    running: autoScrollRunning,
+    toggle: toggleAutoScroll,
+    stop: stopAutoScroll
+  } = useAutoScroll(findReaderScroller, preferences.autoScrollSpeed ?? 40);
+  const pageTurnHandlerRef = useRef<((direction: 1 | -1) => void) | null>(null);
+
+  const registerPageTurn = useCallback((handler: ((direction: 1 | -1) => void) | null) => {
+    pageTurnHandlerRef.current = handler;
+  }, []);
 
   useEffect(() => {
-    autoScroll.stop();
-  }, [book.id, autoScroll.stop]);
+    stopAutoScroll();
+  }, [book.id, stopAutoScroll]);
 
   const scrollReaderByKey = useCallback(
     (direction: 1 | -1, repeated: boolean) => {
@@ -476,7 +508,7 @@ export function ReaderScreen({
   }, [hideChrome, revealChrome]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent) => {
-    if (editableEventTarget(event.target)) {
+    if (event.defaultPrevented || editableEventTarget(event.target)) {
       return;
     }
 
@@ -487,66 +519,83 @@ export function ReaderScreen({
       return;
     }
 
-    if (event.key === " ") {
-      event.preventDefault();
-      autoScroll.toggle();
-      return;
-    }
-    if (event.key === ",") {
-      event.preventDefault();
-      onPreferencesChange({ autoScrollSpeed: Math.max(10, (preferences.autoScrollSpeed ?? 40) - 10) });
-      return;
-    }
-    if (event.key === ".") {
-      event.preventDefault();
-      onPreferencesChange({ autoScrollSpeed: Math.min(200, (preferences.autoScrollSpeed ?? 40) + 10) });
-      return;
-    }
-
-    const keyboardScrollDirection = readerKeyboardScrollDirection(event.key, preferences.readingDirection);
-    if (keyboardScrollDirection) {
-      event.preventDefault();
-      scrollReaderByKey(keyboardScrollDirection, event.repeat);
-      return;
-    }
-
     if (event.key === "Escape") {
       setTocOpen(false);
       setSettingsOpen(false);
       setSearchOpen(false);
       setKeymapOpen(false);
       setOverflowOpen(false);
-    }
-
-    if (event.key === "?" || (event.shiftKey && event.key === "/")) {
-      event.preventDefault();
-      setKeymapOpen((v) => !v);
-      revealChrome();
       return;
     }
 
-    if (event.key === "i" || event.key === "I") {
-      event.preventDefault();
-      onPreferencesChange({ immersive: !preferences.immersive });
+    if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
 
-    if (event.key === "[") {
-      event.preventDefault();
-      onPreferencesChange({ brightness: Math.max(0.4, +(preferences.brightness - 0.05).toFixed(2)) });
-      revealChrome();
+    if (interactiveEventTarget(event.target)) {
       return;
     }
 
-    if (event.key === "]") {
+    const singleKeyEnabled = preferences.singleKeyShortcuts ?? true;
+
+    if (singleKeyEnabled) {
+      if (event.key === " ") {
+        event.preventDefault();
+        toggleAutoScroll();
+        return;
+      }
+      if (event.key === ",") {
+        event.preventDefault();
+        onPreferencesChange({ autoScrollSpeed: Math.max(10, (preferences.autoScrollSpeed ?? 40) - 10) });
+        return;
+      }
+      if (event.key === ".") {
+        event.preventDefault();
+        onPreferencesChange({ autoScrollSpeed: Math.min(200, (preferences.autoScrollSpeed ?? 40) + 10) });
+        return;
+      }
+      if (event.key === "?" || (event.shiftKey && event.key === "/")) {
+        event.preventDefault();
+        setKeymapOpen((v) => !v);
+        revealChrome();
+        return;
+      }
+      if (event.key === "i" || event.key === "I") {
+        event.preventDefault();
+        onPreferencesChange({ immersive: !preferences.immersive });
+        return;
+      }
+      if (event.key === "[") {
+        event.preventDefault();
+        onPreferencesChange({ brightness: Math.max(0.4, +(preferences.brightness - 0.05).toFixed(2)) });
+        revealChrome();
+        return;
+      }
+      if (event.key === "]") {
+        event.preventDefault();
+        onPreferencesChange({ brightness: Math.min(1, +(preferences.brightness + 0.05).toFixed(2)) });
+        revealChrome();
+        return;
+      }
+    }
+
+    const scroller = findReaderScroller();
+    const isPagedText = Boolean(
+      scroller && scroller.classList.contains("text-reader") && scroller.classList.contains("paged")
+    );
+    const keyAction = resolveReaderKeyAction(event.key, preferences.readingDirection, { isPagedText });
+    if (keyAction) {
       event.preventDefault();
-      onPreferencesChange({ brightness: Math.min(1, +(preferences.brightness + 0.05).toFixed(2)) });
-      revealChrome();
+      if (keyAction.kind === "page" && pageTurnHandlerRef.current) {
+        pageTurnHandlerRef.current(keyAction.direction);
+      } else {
+        scrollReaderByKey(keyAction.direction, event.repeat);
+      }
       return;
     }
 
     revealChrome();
-  }, [autoScroll, onPreferencesChange, preferences.autoScrollSpeed, preferences.brightness, preferences.immersive, preferences.readingDirection, revealChrome, scrollReaderByKey]);
+  }, [findReaderScroller, onPreferencesChange, preferences.autoScrollSpeed, preferences.brightness, preferences.immersive, preferences.readingDirection, preferences.singleKeyShortcuts, revealChrome, scrollReaderByKey, toggleAutoScroll]);
 
   useEffect(() => {
     window.addEventListener("keydown", handleKeyDown);
@@ -560,7 +609,6 @@ export function ReaderScreen({
     onSwipeLeft: () => scrollReaderByKey(swipeRtl ? -1 : 1, false),
     onSwipeRight: () => scrollReaderByKey(swipeRtl ? 1 : -1, false)
   });
-  const toastA11y = toast ? readerToastA11y(toast.actionLabel) : undefined;
 
   return (
     <main
@@ -589,7 +637,7 @@ export function ReaderScreen({
         inert={Boolean(preferences.immersive)}
         onFocusCapture={handleToolbarFocus}
       >
-        <button className="soft-button pressable reader-back-btn" onClick={handleBack}>
+        <button className="soft-button pressable reader-back-btn" onClick={() => void handleBack()}>
           <ArrowLeft size={18} />
           <span>{t("back")}</span>
         </button>
@@ -633,12 +681,13 @@ export function ReaderScreen({
           </IconButton>
           <IconButton
             className="icon-button pressable"
-            onClick={autoScroll.toggle}
-            label={autoScroll.running ? t("pauseAutoScroll") : t("autoScroll")}
-            title={autoScroll.running ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
-            pressed={autoScroll.running}
+            data-auto-scroll-control="true"
+            onClick={toggleAutoScroll}
+            label={autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}
+            title={autoScrollRunning ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
+            pressed={autoScrollRunning}
           >
-            {autoScroll.running ? <Pause size={18} /> : <Play size={18} />}
+            {autoScrollRunning ? <Pause size={18} /> : <Play size={18} />}
           </IconButton>
           <IconButton
             className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
@@ -705,15 +754,16 @@ export function ReaderScreen({
               </button>
               <button
                 type="button"
-                className={`toolbar-overflow-item${autoScroll.running ? " active" : ""}`}
+                className={`toolbar-overflow-item${autoScrollRunning ? " active" : ""}`}
+                data-auto-scroll-control="true"
                 role="menuitem"
                 onClick={() => {
                   setOverflowOpen(false);
-                  autoScroll.toggle();
+                  toggleAutoScroll();
                 }}
               >
-                {autoScroll.running ? <Pause size={16} /> : <Play size={16} />}
-                <span>{autoScroll.running ? t("pauseAutoScroll") : t("autoScroll")}</span>
+                {autoScrollRunning ? <Pause size={16} /> : <Play size={16} />}
+                <span>{autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}</span>
               </button>
               <button
                 type="button"
@@ -745,12 +795,19 @@ export function ReaderScreen({
           ) : null}
         </div>
       </header>
-      {keymapOpen && <KeymapHint onClose={() => setKeymapOpen(false)} />}
+      {keymapOpen && (
+        <KeymapHint
+          onClose={() => setKeymapOpen(false)}
+          singleKeyShortcuts={preferences.singleKeyShortcuts ?? true}
+          onToggleSingleKeyShortcuts={(singleKeyShortcuts) => onPreferencesChange({ singleKeyShortcuts })}
+        />
+      )}
 
       <section className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}>
         <aside id="reader-toc-panel" className="toc-panel" aria-hidden={!tocOpen}>
           <SegmentedControl
             value={panelTab}
+            ariaLabel={`${t("contents")} / ${t("bookmarks")} / ${t("notes")}`}
             options={[
               ["contents", t("contents")],
               ["bookmarks", t("bookmarks")],
@@ -798,6 +855,7 @@ export function ReaderScreen({
             preferences={preferences}
             t={t}
             jumpRequest={jumpRequest}
+            onJumpHandled={handleJumpHandled}
             anchorJumpRequest={anchorJumpRequest}
             onProgress={saveProgress}
             onToc={setToc}
@@ -806,40 +864,30 @@ export function ReaderScreen({
             highlights={book.highlights}
             onHighlightSave={saveHighlight}
             onHighlightRemove={removeHighlights}
+            onRegisterPageTurn={registerPageTurn}
+            onRevealChrome={revealChrome}
           />
         </ReaderErrorBoundary>
       </section>
 
       <div className="reader-bottom-stack">
-        {pomodoroAlert && (
-          <div className="pomodoro-alert">
-            <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
-            <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
-              ×
-            </IconButton>
-          </div>
-        )}
+        <LiveStatus as="div" variant="alert" className="pomodoro-alert">
+          {pomodoroAlert ? (
+            <>
+              <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
+              <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
+                ×
+              </IconButton>
+            </>
+          ) : null}
+        </LiveStatus>
 
-        {toast && toastA11y ? (
-          <div
-            className={`reader-toast${toast.onAction ? " actionable" : ""}`}
-            role={toastA11y.role}
-            aria-live={toastA11y.ariaLive}
-            aria-atomic={toastA11y.ariaAtomic}
-          >
-            <span>{toast.message}</span>
-            {toast.actionLabel && toast.onAction ? (
-              <button
-                type="button"
-                className="reader-toast-action"
-                aria-label={toastA11y.actionAriaLabel}
-                onClick={toast.onAction}
-              >
-                {toast.actionLabel}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        <ToastRegion
+          toast={toast}
+          onDismiss={dismissToast}
+          onPause={pauseToast}
+          onResume={resumeToast}
+        />
 
         {ttsOpen && (
           <TTSBar
@@ -881,6 +929,7 @@ export function ReaderScreen({
           />
         </Suspense>
       ) : null}
+
 
       {showSummary && (
         <DailySummaryCard

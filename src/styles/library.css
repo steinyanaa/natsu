@@ -77,9 +77,9 @@
 }
 
 .book-shelf.list .book-tile {
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 28px 64px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   padding: 14px 2px;
   border-bottom: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 70%, transparent);
   border-radius: 0;
@@ -352,7 +352,7 @@
 .book-shelf.grid .book-actions {
   position: absolute;
   z-index: 5;
-  top: 10px;
+  top: 46px;
   right: 10px;
   left: 10px;
   display: flex;
@@ -364,7 +364,7 @@
 }
 
 .book-shelf.grid .book-tile.selected .book-actions {
-  top: 38px;
+  top: 46px;
 }
 
 .book-shelf.grid .book-tile:hover .book-actions,
@@ -373,6 +373,14 @@
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .book-shelf.grid .book-actions {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
 }
 
 .book-shelf.grid .book-actions .soft-button {

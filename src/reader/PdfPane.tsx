@@ -1,5 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import { createTranslator } from "../i18n";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import type { JumpRequest } from "./types";
@@ -9,11 +10,14 @@ import { useRenderQueue, type RenderQueue } from "./useRenderQueue";
 import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderState } from "./pdfRenderState";
 import { getPdfCanvasA11yProps, hasSelectablePdfText } from "./pdfTextLayer";
 import { useAdaptivePreload } from "./useAdaptivePreload";
-import { anchorSpread, cumulativeOffsets, findSpreadRange } from "./pagedVirtual";
+import {
+  anchorSpread,
+  cumulativeOffsets,
+  findSpreadRange,
+  PAGED_GRID_GAP,
+  PAGED_GRID_TOP_PAD
+} from "./pagedVirtual";
 import * as pdfjs from "pdfjs-dist";
-
-const PDF_PAGE_GAP = 28;
-const PDF_DEFAULT_TOP_PAD = 82;
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -76,7 +80,7 @@ export function PdfPane({
   const [measureTick, setMeasureTick] = useState(0);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const heightsRef = useRef<number[]>([]);
-  const topPadRef = useRef<number>(PDF_DEFAULT_TOP_PAD);
+  const topPadRef = useRef<number>(PAGED_GRID_TOP_PAD);
   const figureRefs = useRef<Map<number, HTMLElement>>(new Map());
   const figureIndexMapRef = useRef<WeakMap<Element, number>>(new WeakMap());
   const pageResizeObserverRef = useRef<ResizeObserver | null>(null);
@@ -85,7 +89,6 @@ export function PdfPane({
   const stableScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
   const resizeScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
   const estimatedPageHeight = Math.round(1080 * scale + 36);
-  const estimatedExtent = estimatedPageHeight + PDF_PAGE_GAP;
   const {
     profile: preloadProfile,
     sampleScrollPosition,
@@ -93,18 +96,18 @@ export function PdfPane({
   } = useAdaptivePreload(preferences.preloadIntensity);
   const renderWindow = preloadProfile.pdfRenderWindow;
   const renderQueue = useRenderQueue(preloadProfile.pdfConcurrency);
-
   useEffect(() => {
     heightsRef.current = [];
+    topPadRef.current = PAGED_GRID_TOP_PAD;
     setMeasureTick((tick) => tick + 1);
   }, [book.fileUrl, fit, scale]);
 
   const offsets = useMemo(() => {
-    const extents = Array.from({ length: pageCount }, (_, i) => heightsRef.current[i] ?? estimatedExtent);
-    return cumulativeOffsets(extents);
+    const heights = Array.from({ length: pageCount }, (_, i) => heightsRef.current[i] ?? estimatedPageHeight);
+    return cumulativeOffsets(heights, PAGED_GRID_GAP);
     // measureTick participates so freshly measured heights recompute offsets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageCount, estimatedExtent, measureTick]);
+  }, [pageCount, estimatedPageHeight, measureTick]);
 
   const topPad = topPadRef.current;
   const [visibleStart, visibleEnd] = findSpreadRange(
@@ -120,10 +123,10 @@ export function PdfPane({
     if (pageIndex === 0) {
       topPadRef.current = el.offsetTop;
     }
-    const extent = el.offsetHeight + PDF_PAGE_GAP;
+    const height = el.offsetHeight;
     const prev = heightsRef.current[pageIndex];
-    if (prev === undefined || Math.abs(prev - extent) > 1) {
-      heightsRef.current[pageIndex] = extent;
+    if (prev === undefined || Math.abs(prev - height) > 1) {
+      heightsRef.current[pageIndex] = height;
       if (measureRafRef.current === undefined) {
         measureRafRef.current = window.requestAnimationFrame(() => {
           measureRafRef.current = undefined;
@@ -453,10 +456,7 @@ export function PdfPane({
               key={index + 1}
               className="pdf-page virtual-page-placeholder"
               style={{
-                height:
-                  heightsRef.current[index] !== undefined
-                    ? Math.max(0, heightsRef.current[index] - PDF_PAGE_GAP)
-                    : estimatedPageHeight
+                height: heightsRef.current[index] ?? estimatedPageHeight
               }}
               aria-label={`${t("page")} ${index + 1}`}
             >
@@ -615,12 +615,14 @@ function PdfPage({
         <canvas ref={canvasRef} {...canvasA11yProps} />
         <div ref={textLayerRef} className="textLayer" />
       </div>
-      {renderState.status === "error" ? (
-        <div className="pdf-page-error" role="note">
-          <strong>{errorLabel}</strong>
-          <span>{pageNumber}</span>
-        </div>
-      ) : null}
+      <LiveStatus as="div" variant="alert" className="pdf-page-error">
+        {renderState.status === "error" ? (
+          <>
+            <strong>{errorLabel}</strong>
+            <span>{pageNumber}</span>
+          </>
+        ) : null}
+      </LiveStatus>
       <figcaption>{pageNumber}</figcaption>
     </figure>
   );

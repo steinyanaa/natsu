@@ -16,6 +16,10 @@ import {
   queueProgressUpdate
 } from "../../services/library.js";
 import {
+  clearPendingProgress,
+  flushProgressUpdates
+} from "../../services/progressBuffer.js";
+import {
   appendSession,
   getAllSessions,
   getSessions,
@@ -156,6 +160,7 @@ export function registerLibraryHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryRemoveBook, async (_event, id: string) => {
+    clearPendingProgress(id);
     const books = getStore().get("books", []);
     const book = books.find((item) => item.id === id);
 
@@ -171,9 +176,10 @@ export function registerLibraryHandlers(): void {
       await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
     }
 
+    clearPendingProgress(id);
     getStore().set(
       "books",
-      books.filter((item) => item.id !== id)
+      getStore().get("books", []).filter((item) => item.id !== id)
     );
 
     return getStore().get("books", []).map(bookToClient);
@@ -182,6 +188,9 @@ export function registerLibraryHandlers(): void {
   // 批量删除
   ipcMain.handle(IPC_CHANNELS.libraryRemoveBooks, async (_event, ids: string[]) => {
     const idSet = new Set<string>(ids);
+    for (const id of idSet) {
+      clearPendingProgress(id);
+    }
     const books = getStore().get("books", []);
     for (const book of books) {
       if (idSet.has(book.id)) {
@@ -194,7 +203,10 @@ export function registerLibraryHandlers(): void {
         await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
       }
     }
-    getStore().set("books", books.filter((b) => !idSet.has(b.id)));
+    for (const id of idSet) {
+      clearPendingProgress(id);
+    }
+    getStore().set("books", getStore().get("books", []).filter((b) => !idSet.has(b.id)));
     return getStore().get("books", []).map(bookToClient);
   });
 
@@ -235,6 +247,7 @@ export function registerLibraryHandlers(): void {
       filters: [{ name: "JSON", extensions: ["json"] }]
     });
     if (result.canceled || !result.filePath) return false;
+    flushProgressUpdates();
     const books = getStore().get("books", []).map((b) => {
       const { filePath: _fp, ...rest } = b;
       // Sessions live in the dedicated store now; re-attach them on export so
@@ -369,6 +382,7 @@ export function registerLibraryHandlers(): void {
       return false;
     }
     if (!parsed || !Array.isArray(parsed.books)) return false;
+    flushProgressUpdates();
     const existing = getStore().get("books", []);
     const existingByHash = new Map(existing.map((b) => [b.hash, b]));
     for (const imported of parsed.books) {

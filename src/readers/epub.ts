@@ -490,33 +490,93 @@ function parseViewport(content: string | null | undefined): { width: number; hei
   return undefined;
 }
 
-function detectChapterLayout(
-  parsed: Document,
-  viewport: { width: number; height: number } | undefined,
-  spineProperties: string
-): "reflow" | "fixed" | "vertical" {
-  const htmlClass = parsed.documentElement.getAttribute("class") ?? "";
-  const bodyClass = parsed.body.getAttribute("class") ?? "";
-  const classText = `${htmlClass} ${bodyClass}`;
-  const bodyHtml = parsed.body.innerHTML;
+export interface ChapterLayoutInput {
+  bodyHtml: string;
+  htmlClass?: string;
+  bodyClass?: string;
+  htmlStyle?: string;
+  bodyStyle?: string;
+  viewport?: { width: number; height: number };
+  spineProperties?: string;
+  packageLayout?: string;
+}
+
+function isFullPageSvgChapter(bodyHtml: string): boolean {
+  const withoutIgnored = bodyHtml
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+
+  const svgMatches = withoutIgnored.match(/<svg\b[^>]*?(?:\/>|>[\s\S]*?<\/svg>)/gi) ?? [];
+
+  if (svgMatches.length !== 1) {
+    return false;
+  }
+
+  if (!/^<svg\b[^>]*\bviewBox\s*=/i.test(svgMatches[0])) {
+    return false;
+  }
+
+  const outsideSvg = withoutIgnored.replace(svgMatches[0], "");
+
+  if (/<svg\b/i.test(outsideSvg) || /<img\b/i.test(outsideSvg)) {
+    return false;
+  }
+
+  const outsideText = outsideSvg
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;|&#x0*a0;/gi, " ")
+    .trim();
+
+  return outsideText.length === 0;
+}
+
+export function classifyChapterLayout(input: ChapterLayoutInput): "reflow" | "fixed" | "vertical" {
+  const classText = `${input.htmlClass ?? ""} ${input.bodyClass ?? ""}`;
+  const spineProperties = input.spineProperties ?? "";
+  const packageLayout = input.packageLayout ?? "";
+  const isVertical =
+    /(?:^|\s)vrtl(?:\s|$)/i.test(classText) ||
+    /(?:-epub-)?writing-mode\s*:\s*(?:vertical-rl|tb-rl)/i.test(
+      `${input.htmlStyle ?? ""};${input.bodyStyle ?? ""};${input.bodyHtml}`
+    );
+
+  if (/(?:^|\s)rendition:layout-reflowable(?:\s|$)/i.test(spineProperties)) {
+    return isVertical ? "vertical" : "reflow";
+  }
 
   if (
-    viewport ||
+    input.viewport ||
     /(?:^|\s)(?:cov|cov2|cov3|duokan-image-single|duokan-page-fullscreen|duokan-page-fitwindow)(?:\s|$)/i.test(classText) ||
     /(?:duokan-page-fullscreen|duokan-page-fitwindow|rendition:layout-pre-paginated)/i.test(spineProperties) ||
-    /<svg[\s\S]+viewBox=/i.test(bodyHtml)
+    /^pre-paginated$/i.test(packageLayout.trim()) ||
+    isFullPageSvgChapter(input.bodyHtml)
   ) {
     return "fixed";
   }
 
-  if (
-    /(?:^|\s)vrtl(?:\s|$)/i.test(classText) ||
-    /(?:-epub-)?writing-mode\s*:\s*(?:vertical-rl|tb-rl)/i.test(`${parsed.documentElement.getAttribute("style") ?? ""};${parsed.body.getAttribute("style") ?? ""};${bodyHtml}`)
-  ) {
+  if (isVertical) {
     return "vertical";
   }
 
   return "reflow";
+}
+
+function detectChapterLayout(
+  parsed: Document,
+  viewport: { width: number; height: number } | undefined,
+  spineProperties: string,
+  packageLayout = ""
+): "reflow" | "fixed" | "vertical" {
+  return classifyChapterLayout({
+    bodyHtml: parsed.body.innerHTML,
+    htmlClass: parsed.documentElement.getAttribute("class") ?? "",
+    bodyClass: parsed.body.getAttribute("class") ?? "",
+    htmlStyle: parsed.documentElement.getAttribute("style") ?? "",
+    bodyStyle: parsed.body.getAttribute("style") ?? "",
+    viewport,
+    spineProperties,
+    packageLayout
+  });
 }
 
 function sanitizeChapter(
@@ -524,7 +584,8 @@ function sanitizeChapter(
   chapterPath: string,
   resources: Map<string, string>,
   stylesheets: Map<string, string>,
-  spineProperties: string
+  spineProperties: string,
+  packageLayout = ""
 ): ChapterSanitizeResult {
   const safeHtml = sanitizeReaderHtmlSource(html);
   const parsed = new DOMParser().parseFromString(safeHtml, "text/html");
@@ -532,7 +593,7 @@ function sanitizeChapter(
   const scopedStyles: string[] = [];
   const embeddedFonts: string[] = [];
   const viewport = parseViewport(parsed.querySelector("meta[name='viewport' i]")?.getAttribute("content"));
-  const layout = detectChapterLayout(parsed, viewport, spineProperties);
+  const layout = detectChapterLayout(parsed, viewport, spineProperties, packageLayout);
 
   cleanDocument(parsed, chapterPath, resources);
   parsed.querySelectorAll("link[rel]").forEach((node) => {
@@ -606,6 +667,11 @@ function parseOpf(opf: string) {
   const coverId = byLocalName(document, "meta").find(
     (meta) => meta.getAttribute("name")?.toLowerCase() === "cover"
   )?.getAttribute("content") ?? "";
+  const packageLayout = textOf(
+    byLocalName(document, "meta").find(
+      (meta) => meta.getAttribute("property")?.trim().toLowerCase() === "rendition:layout"
+    )
+  ).toLowerCase();
   const manifest = new Map<string, ManifestItem>();
 
   byLocalName(document, "item").forEach((item) => {
@@ -640,7 +706,8 @@ function parseOpf(opf: string) {
     manifest,
     spine,
     tocId,
-    coverId
+    coverId,
+    packageLayout
   };
 }
 
@@ -755,7 +822,14 @@ export async function parseEpubDocument(blob: Blob, fallbackTitle: string): Prom
 
       const chapterPath = resolvePath(opfPath, manifestItem.href);
       const chapterText = await entryText(entries, chapterPath);
-      const sanitized = sanitizeChapter(chapterText, chapterPath, resources, stylesheets, spineItem.properties);
+      const sanitized = sanitizeChapter(
+        chapterText,
+        chapterPath,
+        resources,
+        stylesheets,
+        spineItem.properties,
+        metadata.packageLayout
+      );
 
       chapters.push({
         id: chapterDomId(chapterPath),

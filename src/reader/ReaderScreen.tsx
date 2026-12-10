@@ -557,7 +557,12 @@ export function ReaderScreen({
           style={{ opacity: 1 - preferences.brightness }}
         />
       )}
-      <header className="reader-toolbar" aria-label="阅读工具栏" onFocusCapture={handleToolbarFocus}>
+      <header
+        className="reader-toolbar"
+        aria-label="阅读工具栏"
+        inert={Boolean(preferences.immersive)}
+        onFocusCapture={handleToolbarFocus}
+      >
         <button className="soft-button pressable" onClick={handleBack}>
           <ArrowLeft size={18} />
           <span>{t("back")}</span>
@@ -710,7 +715,7 @@ export function ReaderScreen({
           toc={toc}
           onSeekChapter={handleScrubberSeek}
           reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
-          onFocusCapture={revealChrome}
+          onFocusCapture={handleToolbarFocus}
         />
       )}
 

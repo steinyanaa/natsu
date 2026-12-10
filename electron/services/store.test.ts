@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const backing = new Map<string, Record<string, unknown>>();
+let getBooksCallCount = 0;
 
 // systemLanguage() calls app.getLocale(); mock electron's app for the node-env test.
 vi.mock("electron", () => ({
@@ -7,13 +10,61 @@ vi.mock("electron", () => ({
   }
 }));
 
+vi.mock("electron-store", () => {
+  class FakeStore {
+    private name: string;
+    private defaults: Record<string, unknown>;
+    constructor(opts: { name: string; defaults: Record<string, unknown> }) {
+      this.name = opts.name;
+      this.defaults = opts.defaults;
+      if (!backing.has(this.name)) {
+        backing.set(this.name, structuredClone(opts.defaults));
+      }
+    }
+    private data(): Record<string, unknown> {
+      let d = backing.get(this.name);
+      if (!d) {
+        d = structuredClone(this.defaults);
+        backing.set(this.name, d);
+      }
+      return d;
+    }
+    get(key: string, fallback?: unknown) {
+      if (key === "books") {
+        getBooksCallCount += 1;
+      }
+      const data = this.data();
+      return key in data ? data[key] : fallback;
+    }
+    set(keyOrObj: string | Record<string, unknown>, value?: unknown) {
+      const data = this.data();
+      if (typeof keyOrObj === "object" && keyOrObj !== null) {
+        Object.assign(data, keyOrObj);
+      } else {
+        data[keyOrObj] = value;
+      }
+    }
+    delete(key: string) {
+      delete this.data()[key];
+    }
+    clear() {
+      backing.set(this.name, structuredClone(this.defaults));
+    }
+  }
+  return { default: FakeStore };
+});
+
 import type { BookRecord, ReaderPreferences } from "../ipc/types";
 import {
   defaultPreferences,
   migratePreferences,
   normalizeOnlineSources,
   defaultOnlineSource,
-  bookToClient
+  bookToClient,
+  initStore,
+  getStore,
+  getBookProtocolMeta,
+  invalidateBookProtocolIndex
 } from "./store";
 
 describe("defaultPreferences", () => {
@@ -122,5 +173,126 @@ describe("bookToClient", () => {
     };
     const client = bookToClient(book as unknown as BookRecord);
     expect(client.highlights).toEqual([]);
+  });
+});
+
+function makeBookRecord(id: string, filePath: string, format: BookRecord["format"] = "epub"): BookRecord {
+  return {
+    id,
+    hash: `hash-${id}`,
+    title: `Title ${id}`,
+    format,
+    fileName: `${id}.${format}`,
+    filePath,
+    size: 123,
+    importedAt: "2026-05-24T00:00:00.000Z",
+    bookmarks: [],
+    highlights: [],
+    coverSeed: 1
+  };
+}
+
+describe("book protocol index", () => {
+  beforeEach(() => {
+    backing.clear();
+    getBooksCallCount = 0;
+    invalidateBookProtocolIndex();
+  });
+
+  it("throws 'Store not initialized' when called before initStore()", async () => {
+    vi.resetModules();
+    const freshStore = await import("./store");
+    expect(() => freshStore.getBookProtocolMeta("b1")).toThrow(/Store not initialized/);
+  });
+
+  it("populates lazily once and serves subsequent hits and misses from memory", () => {
+    initStore();
+    backing.set("natsu", {
+      books: [makeBookRecord("b1", "/books/b1.pdf", "pdf")],
+      preferences: {},
+      collections: []
+    });
+
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/b1.pdf", format: "pdf" });
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/b1.pdf", format: "pdf" });
+    expect(getBookProtocolMeta("missing")).toBeUndefined();
+    expect(getBookProtocolMeta("missing")).toBeUndefined();
+    expect(getBooksCallCount).toBe(1);
+  });
+
+  it("updates immediately after store.set('books', ...) adds, modifies, or removes books", () => {
+    initStore();
+    const store = getStore();
+
+    // Warm the index (empty initially)
+    expect(getBookProtocolMeta("b1")).toBeUndefined();
+    expect(getBooksCallCount).toBe(1);
+
+    // Add a book
+    store.set("books", [makeBookRecord("b1", "/books/v1.epub", "epub")]);
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/v1.epub", format: "epub" });
+
+    // Modify filePath and format
+    store.set("books", [
+      makeBookRecord("b1", "/books/v2.pdf", "pdf"),
+      makeBookRecord("b2", "/books/b2.cbz", "cbz")
+    ]);
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/v2.pdf", format: "pdf" });
+    expect(getBookProtocolMeta("b2")).toEqual({ filePath: "/books/b2.cbz", format: "cbz" });
+
+    // Remove a book
+    store.set("books", [makeBookRecord("b2", "/books/b2.cbz", "cbz")]);
+    expect(getBookProtocolMeta("b1")).toBeUndefined();
+    expect(getBookProtocolMeta("b2")).toEqual({ filePath: "/books/b2.cbz", format: "cbz" });
+
+    // None of the set("books", ...) updates required re-reading store.get("books")
+    expect(getBooksCallCount).toBe(1);
+  });
+
+  it("updates when store.set receives an object containing books and ignores unrelated keys", () => {
+    initStore();
+    const store = getStore();
+
+    expect(getBookProtocolMeta("b1")).toBeUndefined();
+    expect(getBooksCallCount).toBe(1);
+
+    store.set({ books: [makeBookRecord("b1", "/books/obj.pdf", "pdf")] });
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/obj.pdf", format: "pdf" });
+
+    // Unrelated key write should not invalidate the index
+    store.set("preferences", defaultPreferences());
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/obj.pdf", format: "pdf" });
+    expect(getBooksCallCount).toBe(1);
+  });
+
+  it("reloads from the store after invalidateBookProtocolIndex(), delete('books'), or clear()", () => {
+    initStore();
+    const store = getStore();
+
+    store.set("books", [makeBookRecord("b1", "/books/b1.epub", "epub")]);
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/b1.epub", format: "epub" });
+    expect(getBooksCallCount).toBe(0);
+
+    // Simulate external mutation + explicit invalidation
+    backing.set("natsu", {
+      books: [makeBookRecord("b1", "/books/reloaded.pdf", "pdf")],
+      preferences: {},
+      collections: []
+    });
+    invalidateBookProtocolIndex();
+    expect(getBookProtocolMeta("b1")).toEqual({ filePath: "/books/reloaded.pdf", format: "pdf" });
+    expect(getBooksCallCount).toBe(1);
+
+    // delete("books") invalidates the index
+    store.delete("books" as never);
+    expect(getBookProtocolMeta("b1")).toBeUndefined();
+    expect(getBooksCallCount).toBe(2);
+
+    // clear() invalidates the index
+    store.set("books", [makeBookRecord("b2", "/books/b2.pdf", "pdf")]);
+    expect(getBookProtocolMeta("b2")).toEqual({ filePath: "/books/b2.pdf", format: "pdf" });
+    store.clear();
+    expect(getBookProtocolMeta("b2")).toBeUndefined();
+    expect(getBooksCallCount).toBe(3);
   });
 });

@@ -9,11 +9,17 @@ import type {
   StoreShape
 } from "../ipc/types.js";
 import {
+  getAllSessions,
   getSessions,
   mergeSessions,
-  setSessions
+  setAllSessions
 } from "./sessions.js";
 import { openStoreWithRecovery } from "./storeRecovery.js";
+import {
+  consumePendingProgress,
+  getPendingProgress,
+  registerProgressStore
+} from "./progressBuffer.js";
 
 let storeInstance: Store<StoreShape> | undefined;
 
@@ -36,6 +42,8 @@ export function getStore(): Store<StoreShape> {
   }
   return storeInstance;
 }
+
+registerProgressStore(getStore);
 
 export function systemLanguage(): ReaderPreferences["language"] {
   const locale = app.getLocale().toLowerCase();
@@ -289,29 +297,53 @@ export function seedFromHash(hash: string): number {
   return Number.parseInt(hash.slice(0, 8), 16) || 1;
 }
 
-export function bookToClient(book: BookRecord): ClientBookRecord {
+export function bookToClient(
+  book: BookRecord,
+  preloadedSessions?: Map<string, ReadingSession[]>
+): ClientBookRecord {
   const { filePath: _filePath, ...publicBook } = book;
+  const pendingProgress = getPendingProgress(book.id);
 
   // Sessions now live in their own store. Merge them back onto the client
   // record so the renderer contract (book.readingSessions) is unchanged. Guard
   // against the session store not being initialized (e.g. unit tests / early
   // startup) by falling back to whatever is still on the book record.
   let readingSessions: ReadingSession[] = publicBook.readingSessions ?? [];
-  try {
-    const stored = getSessions(book.id);
-    if (stored.length) {
+  if (preloadedSessions instanceof Map) {
+    const stored = preloadedSessions.get(book.id);
+    if (stored?.length) {
       readingSessions = mergeSessions(readingSessions, stored);
     }
-  } catch {
-    // Session store not ready — keep the in-record sessions as-is.
+  } else {
+    try {
+      const stored = getSessions(book.id);
+      if (stored.length) {
+        readingSessions = mergeSessions(readingSessions, stored);
+      }
+    } catch {
+      // Session store not ready — keep the in-record sessions as-is.
+    }
   }
 
   return {
     ...publicBook,
+    ...(pendingProgress ? { progress: pendingProgress } : {}),
     highlights: publicBook.highlights ?? [],
     readingSessions,
     fileUrl: `manga-reader://book/${encodeURIComponent(book.id)}`
   };
+}
+
+export function booksToClient(books: BookRecord[]): ClientBookRecord[] {
+  if (books.length === 0) return [];
+  let preloadedSessions: Map<string, ReadingSession[]>;
+  try {
+    preloadedSessions = getAllSessions();
+  } catch {
+    // Session store not ready — keep each book's in-record sessions as-is.
+    preloadedSessions = new Map();
+  }
+  return books.map((book) => bookToClient(book, preloadedSessions));
 }
 
 export function updateBook(id: string, updater: (book: BookRecord) => BookRecord): BookRecord | undefined {
@@ -323,7 +355,9 @@ export function updateBook(id: string, updater: (book: BookRecord) => BookRecord
       return book;
     }
 
-    changed = updater(book);
+    const pendingProgress = consumePendingProgress(id);
+    const current = pendingProgress ? { ...book, progress: pendingProgress } : book;
+    changed = updater(current);
     return changed;
   });
 
@@ -352,6 +386,7 @@ export function migrateSessionsOutOfBooks(): number {
   const books = getStore().get("books", []);
   let migratedCount = 0;
   let touched = false;
+  let sessionsByBook: Map<string, ReadingSession[]> | undefined;
 
   const nextBooks = books.map((book) => {
     const sessions = book.readingSessions;
@@ -359,14 +394,18 @@ export function migrateSessionsOutOfBooks(): number {
       return book;
     }
 
-    const merged = mergeSessions(getSessions(book.id), sessions);
-    setSessions(book.id, merged);
+    sessionsByBook ??= getAllSessions();
+    const merged = mergeSessions(sessionsByBook.get(book.id) ?? [], sessions);
+    sessionsByBook.set(book.id, merged);
     migratedCount += 1;
     touched = true;
     return { ...book, readingSessions: [] };
   });
 
   if (touched) {
+    if (sessionsByBook) {
+      setAllSessions(sessionsByBook);
+    }
     getStore().set("books", nextBooks);
   }
 

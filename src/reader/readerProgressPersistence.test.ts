@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { shouldPersistProgress, shouldUpdateProgressState } from "./readerProgressPersistence";
+import { describe, expect, it, vi } from "vitest";
+import {
+  flushProgressBeforeBack,
+  shouldPersistProgress,
+  shouldUpdateProgressState
+} from "./readerProgressPersistence";
 import type { ReaderProgress } from "../types";
 
 const progress = (percent: number, current = 1, total = 10): ReaderProgress => ({
@@ -40,5 +44,98 @@ describe("reader progress persistence", () => {
   it("persists only meaningful percent movement", () => {
     expect(shouldPersistProgress(0.5, progress(0.501))).toBe(false);
     expect(shouldPersistProgress(0.5, progress(0.503))).toBe(true);
+  });
+
+  it("flushes unsaved progress and awaits saveProgress before calling onBack", async () => {
+    const events: string[] = [];
+    let resolveSave!: () => void;
+    const saveProgress = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          events.push("save:start");
+          resolveSave = () => {
+            events.push("save:end");
+            resolve();
+          };
+        })
+    );
+    const clearPendingTimer = vi.fn(() => {
+      events.push("timer:clear");
+    });
+    let savedPercent = 0.2;
+    const onBack = vi.fn(() => {
+      events.push("onBack");
+    });
+
+    const latest = progress(0.6, 6, 10);
+    const pending = flushProgressBeforeBack(
+      {
+        bookId: "book-1",
+        latestProgress: latest,
+        lastSavedPercent: savedPercent,
+        clearPendingTimer,
+        markSavedPercent: (percent) => {
+          savedPercent = percent;
+        },
+        saveProgress
+      },
+      onBack
+    );
+
+    expect(clearPendingTimer).toHaveBeenCalledTimes(1);
+    expect(saveProgress).toHaveBeenCalledWith("book-1", latest);
+    expect(savedPercent).toBe(0.6);
+    expect(onBack).not.toHaveBeenCalled();
+
+    resolveSave();
+    await pending;
+
+    expect(events).toEqual(["timer:clear", "save:start", "save:end", "onBack"]);
+  });
+
+  it("skips saveProgress when progress has not changed meaningfully and still calls onBack", async () => {
+    const clearPendingTimer = vi.fn();
+    const markSavedPercent = vi.fn();
+    const saveProgress = vi.fn().mockResolvedValue(undefined);
+    const onBack = vi.fn();
+
+    await flushProgressBeforeBack(
+      {
+        bookId: "book-1",
+        latestProgress: progress(0.501),
+        lastSavedPercent: 0.5,
+        clearPendingTimer,
+        markSavedPercent,
+        saveProgress
+      },
+      onBack
+    );
+
+    expect(clearPendingTimer).toHaveBeenCalledTimes(1);
+    expect(markSavedPercent).not.toHaveBeenCalled();
+    expect(saveProgress).not.toHaveBeenCalled();
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("still calls onBack if saveProgress rejects", async () => {
+    const clearPendingTimer = vi.fn();
+    const saveProgress = vi.fn().mockRejectedValue(new Error("ipc failed"));
+    const onBack = vi.fn();
+
+    await flushProgressBeforeBack(
+      {
+        bookId: "book-1",
+        latestProgress: progress(0.75),
+        lastSavedPercent: 0.2,
+        clearPendingTimer,
+        markSavedPercent: vi.fn(),
+        saveProgress
+      },
+      onBack
+    );
+
+    expect(clearPendingTimer).toHaveBeenCalledTimes(1);
+    expect(saveProgress).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

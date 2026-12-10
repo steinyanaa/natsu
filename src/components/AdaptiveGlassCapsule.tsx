@@ -12,7 +12,7 @@ type AdaptiveGlassCapsuleProps<T extends React.ElementType = "div"> = {
   className?: string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
-} & Omit<React.ComponentPropsWithoutRef<T>, "as" | "className" | "style" | "children">;
+} & Omit<React.ComponentPropsWithRef<T>, "as" | "className" | "style" | "children">;
 
 /**
  * Shared adaptive Liquid Glass surface with a defined specular rim stroke,

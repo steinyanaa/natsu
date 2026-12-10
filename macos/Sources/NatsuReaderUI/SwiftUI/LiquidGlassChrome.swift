@@ -208,7 +208,7 @@ public struct ReaderLiquidGlassToolbar: View {
             Spacer()
 
             if format.category == .comic {
-                comicArchiveControls
+                comicControls
             } else if format == .pdf {
                 pdfControls
             } else if isMangaEpub {
@@ -276,7 +276,7 @@ public struct ReaderLiquidGlassToolbar: View {
         }
     }
 
-    private var comicArchiveControls: some View {
+    private var comicControls: some View {
         HStack(spacing: 10) {
             Picker("Layout", selection: $preferences.comicLayout) {
                 Text("Single").tag(ComicLayout.single)
@@ -293,14 +293,12 @@ public struct ReaderLiquidGlassToolbar: View {
                 Text("100%").tag(ComicFitMode.original)
                 Text("Manual").tag(ComicFitMode.manual)
             }
-            .pickerStyle(.segmented)
-            .frame(width: 260)
+            .pickerStyle(.menu)
+            .frame(width: 90)
 
             if preferences.comicFit == .manual {
                 Button {
-                    comicManualScale = ComicFitCalculator.clampManualScale(
-                        comicManualScale - ComicFitCalculator.manualScaleStep
-                    )
+                    comicManualScale = ComicLayoutSolver.clampManualScale(comicManualScale - 0.1)
                 } label: {
                     Image(systemName: "minus.magnifyingglass")
                 }
@@ -310,9 +308,7 @@ public struct ReaderLiquidGlassToolbar: View {
                     .font(.caption.monospacedDigit())
 
                 Button {
-                    comicManualScale = ComicFitCalculator.clampManualScale(
-                        comicManualScale + ComicFitCalculator.manualScaleStep
-                    )
+                    comicManualScale = ComicLayoutSolver.clampManualScale(comicManualScale + 0.1)
                 } label: {
                     Image(systemName: "plus.magnifyingglass")
                 }
@@ -324,9 +320,9 @@ public struct ReaderLiquidGlassToolbar: View {
                 Text("RTL").tag(ReadingDirection.rtl)
             }
             .pickerStyle(.segmented)
-            .frame(width: 84)
+            .frame(width: 86)
 
-            Picker("Filter", selection: $preferences.comicNightFilter) {
+            Picker("Night", selection: $preferences.comicNightFilter) {
                 Text("Off").tag(ComicNightFilter.off)
                 Text("Sepia").tag(ComicNightFilter.sepia)
                 Text("Dim").tag(ComicNightFilter.dim)

@@ -1,442 +1,327 @@
 import CLibUnrar
-import CoreGraphics
 import Foundation
-import ImageIO
 import ZIPFoundation
 
-#if canImport(UnrarKit)
-import UnrarKit
-#endif
-
 public enum ArchivePageEngineError: Error, LocalizedError, Equatable, Sendable {
-    case unsupportedFormat(BookFormat)
+    case unsupportedFormat(String)
     case invalidArchive(String)
-    case pageIndexOutOfRange(Int)
-    case extractionFailed(Int, String)
-    case imageDecodeFailed(Int)
-    case disposed
+    case pageOutOfRange(Int)
+    case extractionFailed(String)
+    case archiveClosed
 
     public var errorDescription: String? {
         switch self {
-        case .unsupportedFormat(let format):
-            return "Unsupported comic archive format: \(format.rawValue)."
+        case .unsupportedFormat(let ext):
+            return "Unsupported comic archive format: \(ext)"
         case .invalidArchive(let detail):
             return "Unable to open comic archive: \(detail)"
-        case .pageIndexOutOfRange(let index):
-            return "Comic page index \(index) is out of range."
-        case .extractionFailed(let index, let reason):
-            return "Failed to extract comic page \(index): \(reason)"
-        case .imageDecodeFailed(let index):
-            return "Failed to decode image for comic page \(index)."
-        case .disposed:
-            return "ArchivePageEngine has been disposed."
+        case .pageOutOfRange(let index):
+            return "Comic page index out of range: \(index)"
+        case .extractionFailed(let detail):
+            return "Failed to extract comic page: \(detail)"
+        case .archiveClosed:
+            return "Comic archive has been closed."
         }
     }
 }
 
-/// Decoded full-resolution comic page image and natural dimensions.
-public struct DecodedComicPage: @unchecked Sendable {
+public struct ArchivePageEntry: Identifiable, Equatable, Sendable {
+    public let id: Int
     public let index: Int
-    public let image: CGImage
-    public let naturalWidth: Int
-    public let naturalHeight: Int
+    public let name: String
+    public let mimeType: String
+    public let uncompressedSize: UInt64
 
-    public var aspectRatio: Double {
-        guard naturalHeight > 0 else { return 0.7 }
-        return Double(naturalWidth) / Double(naturalHeight)
-    }
-
-    public var isWidePage: Bool {
-        ComicLayoutEngine.isWidePage(naturalWidth: naturalWidth, naturalHeight: naturalHeight)
-    }
-
-    public init(index: Int, image: CGImage) {
+    public init(index: Int, name: String, mimeType: String, uncompressedSize: UInt64 = 0) {
+        self.id = index
         self.index = index
-        self.image = image
-        self.naturalWidth = image.width
-        self.naturalHeight = image.height
+        self.name = name
+        self.mimeType = mimeType
+        self.uncompressedSize = uncompressedSize
     }
 }
 
-// MARK: - Archive Backends
-
-private protocol ComicArchiveStorage: AnyObject {
-    var entries: [ComicPageEntry] { get }
-    func readRawBytes(at pageIndex: Int) throws -> Data
-    func close()
-}
-
-/// Random-access CBZ / ZIP storage backed by `ZIPFoundation`.
-private final class ZipComicArchiveStorage: ComicArchiveStorage {
-    private var archive: Archive?
-    private let sortedZipEntries: [Entry]
-    let entries: [ComicPageEntry]
-
-    init(fileURL: URL) throws {
-        guard let archive = Archive(url: fileURL, accessMode: .read) else {
-            throw ArchivePageEngineError.invalidArchive("Cannot open ZIP/CBZ file at \(fileURL.lastPathComponent).")
-        }
-        self.archive = archive
-        let imageEntries = archive
-            .filter { $0.type == .file && ComicLayoutEngine.isSupportedImageFilename($0.path) }
-            .sorted { ComicLayoutEngine.naturalCompare($0.path, $1.path) == .orderedAscending }
-        self.sortedZipEntries = imageEntries
-        self.entries = imageEntries.enumerated().map { idx, entry in
-            ComicPageEntry(index: idx, name: entry.path)
-        }
-    }
-
-    init(data: Data) throws {
-        guard let archive = Archive(data: data, accessMode: .read) else {
-            throw ArchivePageEngineError.invalidArchive("Cannot open in-memory ZIP/CBZ archive.")
-        }
-        self.archive = archive
-        let imageEntries = archive
-            .filter { $0.type == .file && ComicLayoutEngine.isSupportedImageFilename($0.path) }
-            .sorted { ComicLayoutEngine.naturalCompare($0.path, $1.path) == .orderedAscending }
-        self.sortedZipEntries = imageEntries
-        self.entries = imageEntries.enumerated().map { idx, entry in
-            ComicPageEntry(index: idx, name: entry.path)
-        }
-    }
-
-    func readRawBytes(at pageIndex: Int) throws -> Data {
-        guard let archive else {
-            throw ArchivePageEngineError.disposed
-        }
-        guard pageIndex >= 0, pageIndex < sortedZipEntries.count else {
-            throw ArchivePageEngineError.pageIndexOutOfRange(pageIndex)
-        }
-        let entry = sortedZipEntries[pageIndex]
-        var output = Data()
-        output.reserveCapacity(Int(entry.uncompressedSize))
-        do {
-            _ = try archive.extract(entry) { chunk in
-                output.append(chunk)
-            }
-        } catch {
-            throw ArchivePageEngineError.extractionFailed(pageIndex, error.localizedDescription)
-        }
-        return output
-    }
-
-    func close() {
-        archive = nil
-    }
-}
-
-/// File-backed CBR / RAR storage using `CLibUnrar` C-interop (with optional `UnrarKit` fallback).
-private final class RarComicArchiveStorage: ComicArchiveStorage {
-    private var handle: OpaquePointer?
-    private let entryIndexMap: [Int]
-    let entries: [ComicPageEntry]
-
-    #if canImport(UnrarKit)
-    private var unrarKitArchive: URKArchive?
-    #endif
-
-    init(fileURL: URL) throws {
-        var rawArchive: OpaquePointer?
-        let status = fileURL.path.withCString { cPath in
-            natsu_unrar_open(cPath, &rawArchive)
-        }
-        guard status == NATSU_UNRAR_SUCCESS, let archive = rawArchive else {
-            throw ArchivePageEngineError.invalidArchive("CLibUnrar failed to open RAR/CBR (status \(status.rawValue)).")
-        }
-        self.handle = archive
-
-        let total = natsu_unrar_entry_count(archive)
-        var rawItems: [(rawIndex: Int, name: String)] = []
-        rawItems.reserveCapacity(total)
-
-        for i in 0..<total {
-            if natsu_unrar_entry_is_dir(archive, i) {
-                continue
-            }
-            guard let cName = natsu_unrar_entry_name(archive, i) else { continue }
-            let name = String(cString: cName)
-            guard ComicLayoutEngine.isSupportedImageFilename(name) else { continue }
-            rawItems.append((rawIndex: i, name: name))
-        }
-
-        rawItems.sort { ComicLayoutEngine.naturalCompare($0.name, $1.name) == .orderedAscending }
-        self.entryIndexMap = rawItems.map(\.rawIndex)
-        self.entries = rawItems.enumerated().map { idx, item in
-            ComicPageEntry(index: idx, name: item.name)
-        }
-
-        #if canImport(UnrarKit)
-        self.unrarKitArchive = try? URKArchive(url: fileURL)
-        #endif
-    }
-
-    deinit {
-        close()
-    }
-
-    func readRawBytes(at pageIndex: Int) throws -> Data {
-        guard let archive = handle else {
-            throw ArchivePageEngineError.disposed
-        }
-        guard pageIndex >= 0, pageIndex < entryIndexMap.count else {
-            throw ArchivePageEngineError.pageIndexOutOfRange(pageIndex)
-        }
-
-        let rawIndex = entryIndexMap[pageIndex]
-        var buffer = NatsuUnrarBuffer(data: nil, size: 0)
-        let status = natsu_unrar_extract_entry(archive, rawIndex, &buffer)
-        if status == NATSU_UNRAR_SUCCESS {
-            defer { natsu_unrar_free_buffer(&buffer) }
-            guard let ptr = buffer.data, buffer.size > 0 else {
-                return Data()
-            }
-            return Data(bytes: ptr, count: buffer.size)
-        }
-
-        #if canImport(UnrarKit)
-        if let urk = unrarKitArchive {
-            do {
-                return try urk.extractDataFromFile(entries[pageIndex].name)
-            } catch {
-                throw ArchivePageEngineError.extractionFailed(pageIndex, error.localizedDescription)
-            }
-        }
-        #endif
-
-        throw ArchivePageEngineError.extractionFailed(
-            pageIndex,
-            "CLibUnrar extraction failed with status \(status.rawValue)."
-        )
-    }
-
-    func close() {
-        if let archive = handle {
-            natsu_unrar_close(archive)
-            handle = nil
-        }
-        #if canImport(UnrarKit)
-        unrarKitArchive = nil
-        #endif
-    }
-}
-
-// MARK: - ArchivePageEngine Actor
-
-/// Actor-backed manga archive extraction and ImageIO `CGImageSource` decode cache.
-///
-/// - Uses `ZIPFoundation` for `.cbz` / `.zip` and file-backed `CLibUnrar` for `.cbr` / `.rar`.
-/// - Runs all archive reads and `CGImageSource` decoding off `@MainActor`.
-/// - Deduplicates concurrent decode requests per page index.
-/// - Enforces `planComicWindow` (`retainPages` 18–48) eviction and `maxExtractPerTick` (6–16) throttling.
+/// Streaming archive page decoder actor supporting CBZ/ZIP via `ZIPFoundation`
+/// and file-backed C-interop `CLibUnrar` for CBR/RAR archives.
+/// Matches entry filtering and natural sorting in `src/readers/comic.ts:L27-L31`.
 public actor ArchivePageEngine {
-    public let format: BookFormat
-    public let pageEntries: [ComicPageEntry]
+    public static let supportedImageExtensions: Set<String> = [
+        "avif", "bmp", "gif", "jpeg", "jpg", "png", "webp"
+    ]
 
-    public var pageCount: Int { pageEntries.count }
+    private enum Backend {
+        case zip(archive: Archive, entries: [Entry])
+        case rar(handle: OpaquePointer, entryIndices: [Int])
+        case closed
+    }
 
-    private var storage: ComicArchiveStorage?
-    private var decodedPages: [Int: DecodedComicPage] = [:]
-    private var inFlightTasks: [Int: Task<DecodedComicPage, Error>] = [:]
-    private var failedInWindow: Set<Int> = []
-    private var isDisposed = false
+    private var backend: Backend
+    private let entries: [ArchivePageEntry]
+    private var cachedPages: [Int: Data] = [:]
+    private var inFlightExtractions: [Int: Task<Data, Error>] = [:]
+    private var disposed: Bool = false
+
+    // MARK: - Initialization
 
     public init(fileURL: URL, format: BookFormat? = nil) throws {
-        let resolved = format ?? BookFormat.from(fileURL: fileURL)
-        guard let resolved else {
-            throw ArchivePageEngineError.invalidArchive("Unknown comic file extension: \(fileURL.pathExtension).")
+        let resolvedFormat = format ?? BookFormat.from(fileURL: fileURL)
+        guard let resolvedFormat else {
+            throw ArchivePageEngineError.unsupportedFormat(fileURL.pathExtension)
         }
-        self.format = resolved
 
-        let backend: ComicArchiveStorage
-        switch resolved {
+        switch resolvedFormat {
         case .cbz, .zip:
-            backend = try ZipComicArchiveStorage(fileURL: fileURL)
-        case .cbr, .rar:
-            backend = try RarComicArchiveStorage(fileURL: fileURL)
-        default:
-            throw ArchivePageEngineError.unsupportedFormat(resolved)
-        }
+            guard let archive = Archive(url: fileURL, accessMode: .read) else {
+                throw ArchivePageEngineError.invalidArchive(fileURL.lastPathComponent)
+            }
+            let imageEntries = archive
+                .filter { entry in
+                    entry.type == .file && Self.isSupportedImagePath(entry.path)
+                }
+                .sorted { lhs, rhs in
+                    Self.naturalCompare(lhs.path, rhs.path) == .orderedAscending
+                }
+            self.backend = .zip(archive: archive, entries: imageEntries)
+            self.entries = imageEntries.enumerated().map { idx, entry in
+                ArchivePageEntry(
+                    index: idx,
+                    name: entry.path,
+                    mimeType: Self.mimeType(for: entry.path),
+                    uncompressedSize: entry.uncompressedSize
+                )
+            }
 
-        self.storage = backend
-        self.pageEntries = backend.entries
+        case .cbr, .rar:
+            var rawHandle: OpaquePointer?
+            let status = fileURL.path.withCString { cPath in
+                natsu_unrar_open_file(cPath, &rawHandle)
+            }
+            guard status == NATSU_UNRAR_SUCCESS, let handle = rawHandle else {
+                throw ArchivePageEngineError.invalidArchive("RAR open failed (status \(status.rawValue))")
+            }
+
+            let totalCount = natsu_unrar_entry_count(handle)
+            var matched: [(rawIndex: Int, name: String, size: UInt64)] = []
+            matched.reserveCapacity(totalCount)
+
+            for rawIndex in 0..<totalCount {
+                var info = NatsuUnrarEntryInfo()
+                if natsu_unrar_entry_info(handle, rawIndex, &info) == NATSU_UNRAR_SUCCESS,
+                   !info.is_directory,
+                   let cName = info.name {
+                    let name = String(cString: cName)
+                    if Self.isSupportedImagePath(name) {
+                        matched.append((rawIndex: rawIndex, name: name, size: info.unpacked_size))
+                    }
+                }
+            }
+
+            matched.sort { lhs, rhs in
+                Self.naturalCompare(lhs.name, rhs.name) == .orderedAscending
+            }
+
+            self.backend = .rar(handle: handle, entryIndices: matched.map(\.rawIndex))
+            self.entries = matched.enumerated().map { idx, item in
+                ArchivePageEntry(
+                    index: idx,
+                    name: item.name,
+                    mimeType: Self.mimeType(for: item.name),
+                    uncompressedSize: item.size
+                )
+            }
+
+        default:
+            throw ArchivePageEngineError.unsupportedFormat(resolvedFormat.rawValue)
+        }
     }
 
-    /// Convenience initializer for in-memory ZIP/CBZ data (useful for unit and integration tests).
-    public init(zipData: Data, format: BookFormat = .cbz) throws {
-        guard format == .cbz || format == .zip else {
-            throw ArchivePageEngineError.unsupportedFormat(format)
+    /// Opens an in-memory ZIP/CBZ archive (primarily for unit testing).
+    public init(zipData: Data) throws {
+        guard let archive = Archive(data: zipData, accessMode: .read) else {
+            throw ArchivePageEngineError.invalidArchive("Invalid in-memory ZIP data")
         }
-        self.format = format
-        let backend = try ZipComicArchiveStorage(data: zipData)
-        self.storage = backend
-        self.pageEntries = backend.entries
+        let imageEntries = archive
+            .filter { entry in
+                entry.type == .file && Self.isSupportedImagePath(entry.path)
+            }
+            .sorted { lhs, rhs in
+                Self.naturalCompare(lhs.path, rhs.path) == .orderedAscending
+            }
+        self.backend = .zip(archive: archive, entries: imageEntries)
+        self.entries = imageEntries.enumerated().map { idx, entry in
+            ArchivePageEntry(
+                index: idx,
+                name: entry.path,
+                mimeType: Self.mimeType(for: entry.path),
+                uncompressedSize: entry.uncompressedSize
+            )
+        }
     }
 
     deinit {
-        storage?.close()
+        if case .rar(let handle, _) = backend {
+            natsu_unrar_close(handle)
+        }
     }
 
-    // MARK: - Cache Inspection
+    // MARK: - Static Entry Filtering & Natural Sorting
+
+    /// Matches `/\.(?:avif|bmp|gif|jpe?g|png|webp)$/i` from `src/readers/comic.ts:L27`.
+    public static func isSupportedImagePath(_ path: String) -> Bool {
+        let lower = path.lowercased()
+        guard let dotIndex = lower.lastIndex(of: ".") else {
+            return false
+        }
+        let ext = String(lower[lower.index(after: dotIndex)...])
+        return supportedImageExtensions.contains(ext)
+    }
+
+    /// Natural numeric, case-insensitive string comparison matching
+    /// `a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })`
+    /// from `src/readers/comic.ts:L29-L31`.
+    public static func naturalCompare(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        lhs.compare(rhs, options: [.numeric, .caseInsensitive, .diacriticInsensitive])
+    }
+
+    public static func mimeType(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.hasSuffix(".png") { return "image/png" }
+        if lower.hasSuffix(".webp") { return "image/webp" }
+        if lower.hasSuffix(".gif") { return "image/gif" }
+        if lower.hasSuffix(".avif") { return "image/avif" }
+        if lower.hasSuffix(".bmp") { return "image/bmp" }
+        return "image/jpeg"
+    }
+
+    // MARK: - Public Metadata
+
+    public var pageCount: Int {
+        entries.count
+    }
+
+    public var pageEntries: [ArchivePageEntry] {
+        entries
+    }
+
+    public var isDisposed: Bool {
+        disposed
+    }
 
     public var cachedPageCount: Int {
-        decodedPages.count
+        cachedPages.count
     }
 
-    public var cachedPageIndices: Set<Int> {
-        Set(decodedPages.keys)
-    }
+    // MARK: - Page Extraction & Lifecycle
 
-    public var inFlightCount: Int {
-        inFlightTasks.count
-    }
-
-    public func cachedPage(at index: Int) -> DecodedComicPage? {
-        decodedPages[index]
-    }
-
-    // MARK: - Page Extraction & Deduplicated ImageIO Decode
-
-    /// Extracts and decodes the page at `index` off `@MainActor`.
-    /// Concurrent callers requesting the same `index` share a single in-flight decode task.
-    public func extractPage(at index: Int) async throws -> DecodedComicPage {
-        guard !isDisposed, let storage else {
-            throw ArchivePageEngineError.disposed
+    /// Extracts and caches raw image bytes for `index`, deduplicating concurrent requests.
+    public func extractPageData(at index: Int) async throws -> Data {
+        guard !disposed else {
+            throw ArchivePageEngineError.archiveClosed
         }
-        guard index >= 0, index < pageEntries.count else {
-            throw ArchivePageEngineError.pageIndexOutOfRange(index)
+        guard index >= 0, index < entries.count else {
+            throw ArchivePageEngineError.pageOutOfRange(index)
         }
-        if let cached = decodedPages[index] {
-            return cached
+        if let existing = cachedPages[index] {
+            return existing
         }
-        if let existingTask = inFlightTasks[index] {
+        if let existingTask = inFlightExtractions[index] {
             return try await existingTask.value
         }
 
-        // Read raw archive bytes serialized on the actor, then decode via ImageIO off-actor.
-        let rawData = try storage.readRawBytes(at: index)
-        let decodeTask = Task.detached(priority: .userInitiated) { () throws -> DecodedComicPage in
-            try Task.checkCancellation()
-            guard let cgImage = Self.decodeImage(from: rawData) else {
-                throw ArchivePageEngineError.imageDecodeFailed(index)
-            }
-            return DecodedComicPage(index: index, image: cgImage)
+        let task = Task<Data, Error> {
+            try self.readRawEntryBytes(at: index)
         }
+        inFlightExtractions[index] = task
 
-        inFlightTasks[index] = decodeTask
         do {
-            let decoded = try await decodeTask.value
-            inFlightTasks.removeValue(forKey: index)
-            guard !isDisposed else {
-                throw ArchivePageEngineError.disposed
+            let data = try await task.value
+            inFlightExtractions.removeValue(forKey: index)
+            if !disposed {
+                cachedPages[index] = data
             }
-            decodedPages[index] = decoded
-            failedInWindow.remove(index)
-            return decoded
+            return data
         } catch {
-            inFlightTasks.removeValue(forKey: index)
-            if !(error is CancellationError) {
-                failedInWindow.insert(index)
-            }
+            inFlightExtractions.removeValue(forKey: index)
             throw error
         }
     }
 
-    /// Reads raw page bytes directly from the archive WITHOUT mutating the full-page decode cache.
-    /// Mirrors `ComicSource.getPageBlob` in `src/readers/comic.ts:L15-L20` for independent thumbnail generation.
-    public func readPageData(at index: Int) throws -> Data {
-        guard !isDisposed, let storage else {
-            throw ArchivePageEngineError.disposed
+    /// Reads raw bytes for thumbnail generation WITHOUT mutating the main page cache,
+    /// mirroring `ComicSource.getPageBlob` in `src/readers/comic.ts:L16-L20`.
+    public func getPageDataForThumbnail(at index: Int) async throws -> Data {
+        guard !disposed else {
+            throw ArchivePageEngineError.archiveClosed
         }
-        guard index >= 0, index < pageEntries.count else {
-            throw ArchivePageEngineError.pageIndexOutOfRange(index)
+        guard index >= 0, index < entries.count else {
+            throw ArchivePageEngineError.pageOutOfRange(index)
         }
-        return try storage.readRawBytes(at: index)
+        if let existing = cachedPages[index] {
+            return existing
+        }
+        return try readRawEntryBytes(at: index)
     }
 
-    // MARK: - Window Planning, Throttling & RetainPages Eviction
-
-    /// Resets per-window transient failure tracking when the active window moves.
-    public func clearWindowFailures() {
-        failedInWindow.removeAll()
-    }
-
-    /// Applies `planComicWindow` eviction and computes the next `maxExtractPerTick`-throttled extraction batch.
-    public func planWindow(
-        spreads: [[Int]],
-        currentSpread: Int,
-        prioritizedSpread: Int? = nil,
-        visibleStart: Int,
-        visibleEnd: Int,
-        profile: AdaptivePreloadProfile
-    ) -> (plan: ComicWindowPlan, batch: ComicExtractionBatch) {
-        let plan = ComicLoadWindowPlanner.planComicWindow(
-            ComicWindowParams(
-                spreads: spreads,
-                currentSpread: currentSpread,
-                prioritizedSpread: prioritizedSpread ?? currentSpread,
-                visibleStart: visibleStart,
-                visibleEnd: visibleEnd,
-                preloadWindow: profile.preloadWindow,
-                retainPages: profile.retainPages,
-                extracted: Set(decodedPages.keys)
-            )
-        )
-
-        for index in plan.release {
-            releasePage(at: index)
-        }
-
-        let requested = Set(decodedPages.keys).union(inFlightTasks.keys)
-        let batch = ComicLoadWindowPlanner.selectComicExtractionBatch(
-            ComicExtractionBatchParams(
-                extract: plan.extract,
-                requested: requested,
-                inFlightCount: inFlightTasks.count,
-                maxExtractPerTick: profile.maxExtractPerTick,
-                skipped: failedInWindow
-            )
-        )
-
-        return (plan, batch)
-    }
-
-    /// Releases a single page from the decode cache and cancels any in-flight decode for it.
+    /// Releases cached bytes for a single page so it can be re-extracted later.
     public func releasePage(at index: Int) {
-        inFlightTasks.removeValue(forKey: index)?.cancel()
-        decodedPages.removeValue(forKey: index)
+        cachedPages.removeValue(forKey: index)
+        inFlightExtractions[index]?.cancel()
+        inFlightExtractions.removeValue(forKey: index)
     }
 
-    /// Releases multiple pages from the decode cache.
-    public func releasePages(_ indices: [Int]) {
-        for index in indices {
-            releasePage(at: index)
-        }
-    }
-
-    /// Cancels all in-flight tasks, clears all cached `CGImage`s, and closes the archive handle.
+    /// Releases all cached bytes and closes underlying archive file handles immediately.
     public func dispose() {
-        isDisposed = true
-        for task in inFlightTasks.values {
+        guard !disposed else { return }
+        disposed = true
+        for (_, task) in inFlightExtractions {
             task.cancel()
         }
-        inFlightTasks.removeAll()
-        decodedPages.removeAll()
-        failedInWindow.removeAll()
-        storage?.close()
-        storage = nil
+        inFlightExtractions.removeAll()
+        cachedPages.removeAll()
+        if case .rar(let handle, _) = backend {
+            natsu_unrar_close(handle)
+        }
+        backend = .closed
     }
 
-    // MARK: - ImageIO Decode Helper
+    // MARK: - Private Backend Extraction
 
-    private nonisolated static func decodeImage(from data: Data) -> CGImage? {
-        guard !data.isEmpty else { return nil }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
-            return nil
+    private func readRawEntryBytes(at index: Int) throws -> Data {
+        switch backend {
+        case .closed:
+            throw ArchivePageEngineError.archiveClosed
+
+        case .zip(let archive, let zipEntries):
+            guard index >= 0, index < zipEntries.count else {
+                throw ArchivePageEngineError.pageOutOfRange(index)
+            }
+            let entry = zipEntries[index]
+            var result = Data()
+            result.reserveCapacity(Int(min(entry.uncompressedSize, UInt64(Int.max))))
+            _ = try archive.extract(entry) { chunk in
+                result.append(chunk)
+            }
+            return result
+
+        case .rar(let handle, let entryIndices):
+            guard index >= 0, index < entryIndices.count else {
+                throw ArchivePageEngineError.pageOutOfRange(index)
+            }
+            let rawIndex = entryIndices[index]
+            var rawPtr: UnsafeMutablePointer<UInt8>?
+            var rawLen: Int = 0
+            let status = natsu_unrar_extract_entry(handle, rawIndex, &rawPtr, &rawLen)
+            guard status == NATSU_UNRAR_SUCCESS else {
+                throw ArchivePageEngineError.extractionFailed("RAR extract failed (status \(status.rawValue))")
+            }
+            defer {
+                if let ptr = rawPtr {
+                    natsu_unrar_free_buffer(ptr)
+                }
+            }
+            guard let ptr = rawPtr, rawLen > 0 else {
+                return Data()
+            }
+            return Data(bytes: ptr, count: rawLen)
         }
-        let options: [CFString: Any] = [
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceShouldAllowFloat: false
-        ]
-        return CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary)
     }
 }

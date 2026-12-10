@@ -35,6 +35,10 @@ public struct NatsuReaderView: View {
         self.onProgress = onProgress
     }
 
+    private var isComicFormat: Bool {
+        format.category == .comic
+    }
+
     private var isMangaEpub: Bool {
         guard let doc = parsedDocument else { return false }
         return MangaEpubLayoutEngine.isMangaEpub(document: doc)
@@ -111,11 +115,11 @@ public struct NatsuReaderView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text(loadError)
             )
-        } else if format.category == .comic {
+        } else if isComicFormat {
             ComicReaderView(
                 fileURL: fileURL,
                 format: format,
-                preferences: preferences,
+                preferences: $preferences,
                 manualScale: $comicManualScale,
                 initialProgress: savedProgress,
                 onProgress: { progress in
@@ -190,7 +194,7 @@ public struct NatsuReaderView: View {
         noteOverlay = nil
         pinnedNotes = []
 
-        guard format != .pdf && format.category != .comic else { return }
+        guard format != .pdf && !isComicFormat else { return }
 
         do {
             switch format {
@@ -203,10 +207,8 @@ public struct NatsuReaderView: View {
                 self.parsedDocument = try TxtDocumentParser.parse(fileURL: fileURL)
             case .mobi, .azw3:
                 self.parsedDocument = try MobiDocumentParser.parse(fileURL: fileURL)
-            case .pdf:
+            case .pdf, .cbz, .zip, .cbr, .rar:
                 break
-            case .cbz, .zip, .cbr, .rar:
-                self.loadError = "Unsupported text reader format: \(format.rawValue)"
             }
         } catch {
             self.loadError = error.localizedDescription

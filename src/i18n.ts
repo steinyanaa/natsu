@@ -39,6 +39,12 @@ export type TranslationKey =
   | "secondaryColor"
   | "tertiaryColor"
   | "surfaceColor"
+  | "contrastPreviewBody"
+  | "contrastPreviewMuted"
+  | "contrastPreviewButton"
+  | "contrastStatusPass"
+  | "contrastStatusWarn"
+  | "resetCustomToMode"
   | "language"
   | "motion"
   | "readerMode"
@@ -241,6 +247,12 @@ const zh: Record<TranslationKey, string> = {
   secondaryColor: "Secondary",
   tertiaryColor: "Tertiary",
   surfaceColor: "Surface",
+  contrastPreviewBody: "正文示例",
+  contrastPreviewMuted: "辅助说明",
+  contrastPreviewButton: "主按钮",
+  contrastStatusPass: "AA 对比度正常",
+  contrastStatusWarn: "对比度偏低",
+  resetCustomToMode: "重置为当前模式",
   language: "语言",
   motion: "动效",
   readerMode: "阅读模式",
@@ -444,6 +456,12 @@ const ja: Record<TranslationKey, string> = {
   secondaryColor: "Secondary",
   tertiaryColor: "Tertiary",
   surfaceColor: "Surface",
+  contrastPreviewBody: "本文サンプル",
+  contrastPreviewMuted: "補足テキスト",
+  contrastPreviewButton: "メインボタン",
+  contrastStatusPass: "AA コントラスト適合",
+  contrastStatusWarn: "コントラスト不足",
+  resetCustomToMode: "現在のモードにリセット",
   language: "言語",
   motion: "動き",
   readerMode: "読書モード",
@@ -647,6 +665,12 @@ const en: Record<TranslationKey, string> = {
   secondaryColor: "Secondary",
   tertiaryColor: "Tertiary",
   surfaceColor: "Surface",
+  contrastPreviewBody: "Body text sample",
+  contrastPreviewMuted: "Muted caption",
+  contrastPreviewButton: "Primary button",
+  contrastStatusPass: "AA Contrast OK",
+  contrastStatusWarn: "Low contrast",
+  resetCustomToMode: "Reset to mode",
   language: "Language",
   motion: "Motion",
   readerMode: "Reading mode",

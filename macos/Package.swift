@@ -100,6 +100,7 @@ let package = Package(
             name: "NatsuCoreTests",
             dependencies: [
                 "NatsuCore",
+                "CLibUnrar",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             path: "Tests/NatsuCoreTests",

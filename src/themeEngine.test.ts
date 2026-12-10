@@ -3,18 +3,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { applyReaderTheme, computeFocusTokens, resolveSeed, resolveThemeTokens } from "./themeEngine";
+import {
+  applyReaderTheme,
+  computeFocusTokens,
+  DEFAULT_CUSTOM_COLORS,
+  deriveCustomColorsForMode,
+  isDefaultCustomColors,
+  resolveSeed,
+  resolveThemeTokens
+} from "./themeEngine";
 import {
   applyCoverTintToTokens,
   clampCoverTintHex,
   contrastRatio,
   getPresetTokens,
+  hexToRgb,
   MAX_DARK_TINT_OPACITY,
   MAX_GLASS_SATURATION,
   MAX_LIGHT_TINT_OPACITY,
   withIncreasedContrast
 } from "./designSystem";
-import type { ReaderPreferences, ThemeName } from "./types";
+import type { ReaderPreferences, ThemeCustomColors, ThemeName } from "./types";
 
 function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
   return {
@@ -33,16 +42,20 @@ function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
 }
 
 function createFakeRoot() {
-  const props = new Map<string, string>();
-  const root = {
-    dataset: {} as Record<string, string>,
+  const properties = new Map<string, string>();
+  const dataset: Record<string, string> = {};
+  const element = {
+    dataset,
     style: {
       setProperty(name: string, value: string) {
-        props.set(name, value);
+        properties.set(name, value);
+      },
+      getPropertyValue(name: string) {
+        return properties.get(name) ?? "";
       }
     }
-  };
-  return { root: root as unknown as HTMLElement, props };
+  } as unknown as HTMLElement;
+  return { element, root: element, properties, props: properties, dataset };
 }
 
 const srcDir = path.dirname(fileURLToPath(import.meta.url));
@@ -114,7 +127,15 @@ const REQUIRED_MD_TOKENS = [
   "--md-sys-color-outline-variant",
   "--md-sys-color-inverse-surface",
   "--md-sys-color-inverse-on-surface",
-  "--md-sys-color-error"
+  "--md-sys-color-error",
+  "--md-sys-color-on-error"
+];
+
+const REQUIRED_SEMANTIC_STATUS_TOKENS = [
+  "--reader-danger",
+  "--reader-streak",
+  "--segmented-indicator-bg",
+  "--segmented-indicator-shadow"
 ];
 
 const REQUIRED_GLASS_TIER_TOKENS = [
@@ -133,6 +154,65 @@ const REQUIRED_GLASS_TIER_TOKENS = [
   "--glass-specular-rim"
 ];
 
+function assertThemeTokensAndContrast(
+  properties: Map<string, string>,
+  isDark: boolean,
+  label: string
+) {
+  for (const token of REQUIRED_MD_TOKENS) {
+    const val = properties.get(token);
+    expect(val, `${label} missing ${token}`).toBeTruthy();
+  }
+  const streak = properties.get("--natsu-streak-color")!;
+  expect(streak, `${label} missing --natsu-streak-color`).toMatch(/^#[0-9a-f]{6}$/i);
+
+  const primary = properties.get("--md-sys-color-primary")!;
+  const onPrimary = properties.get("--md-sys-color-on-primary")!;
+  const primaryRgb = properties.get("--md-sys-color-primary-rgb")!;
+  const surface = properties.get("--md-sys-color-surface")!;
+  const onSurface = properties.get("--md-sys-color-on-surface")!;
+  const onSurfaceVariant = properties.get("--md-sys-color-on-surface-variant")!;
+  const surfaceContainer = properties.get("--md-sys-color-surface-container")!;
+  const surfaceContainerHigh = properties.get("--md-sys-color-surface-container-high")!;
+  const surfaceContainerHighest = properties.get("--md-sys-color-surface-container-highest")!;
+  const outline = properties.get("--md-sys-color-outline")!;
+  const error = properties.get("--md-sys-color-error")!;
+  const inverseSurface = properties.get("--md-sys-color-inverse-surface")!;
+  const inverseOnSurface = properties.get("--md-sys-color-inverse-on-surface")!;
+
+  const { r, g, b } = hexToRgb(primary);
+  expect(primaryRgb, `${label} primary-rgb mismatch`).toBe(`${r} ${g} ${b}`);
+
+  // Normal text pairs >= 4.5:1 (WCAG 2.2 SC 1.4.3)
+  expect(contrastRatio(onSurface, surface), `${label} onSurface/surface`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onSurface, surfaceContainer), `${label} onSurface/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onSurface, surfaceContainerHigh), `${label} onSurface/surfaceContainerHigh`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onSurface, surfaceContainerHighest), `${label} onSurface/surfaceContainerHighest`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onSurfaceVariant, surface), `${label} onSurfaceVariant/surface`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onSurfaceVariant, surfaceContainer), `${label} onSurfaceVariant/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onSurfaceVariant, surfaceContainerHigh), `${label} onSurfaceVariant/surfaceContainerHigh`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(onPrimary, primary), `${label} onPrimary/primary`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(primary, surface), `${label} primary/surface`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(primary, surfaceContainer), `${label} primary/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(error, surface), `${label} error/surface`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(error, surfaceContainer), `${label} error/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(error, surfaceContainerHigh), `${label} error/surfaceContainerHigh`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(streak, surface), `${label} streak/surface`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(streak, surfaceContainer), `${label} streak/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(inverseOnSurface, inverseSurface), `${label} inverseOnSurface/inverseSurface`).toBeGreaterThanOrEqual(4.5);
+
+  if (isDark) {
+    // Dark mode .dialog-card (onSurface on surfaceContainerHigh) >= 11:1
+    expect(contrastRatio(onSurface, surfaceContainerHigh), `${label} dark dialog-card`).toBeGreaterThanOrEqual(11);
+  }
+
+  // Non-text UI & chart boundaries >= 3:1 (WCAG 2.2 SC 1.4.11)
+  expect(contrastRatio(outline, surface), `${label} outline/surface`).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(outline, surfaceContainer), `${label} outline/surfaceContainer`).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(primary, surfaceContainerHigh), `${label} stats-bar fill/track`).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(primary, surfaceContainerHighest), `${label} goal-ring fill/track`).toBeGreaterThanOrEqual(3);
+}
+
 describe("resolveSeed", () => {
   it("uses a valid hex override over preferences", () => {
     expect(resolveSeed(prefs({ themeSource: "seed", themeSeedColor: "#123456" }), "#ff0000")).toBe("#ff0000");
@@ -146,6 +226,105 @@ describe("resolveSeed", () => {
   it("uses the custom primary in custom mode when no override", () => {
     expect(resolveSeed(prefs({ themeSource: "custom", customColors: { primary: "#0a0b0c", secondary: "#fff", tertiary: "#fff", surface: "#fff" } }))).toBe("#0a0b0c");
   });
+});
+
+describe("applyReaderTheme", () => {
+  for (const theme of ALL_THEMES) {
+    for (const mode of ["light", "dark"] as const) {
+      it(`emits all 19 M3 tokens and passes AA contrast for preset ${theme} (${mode})`, () => {
+        const { element, properties } = createFakeRoot();
+        applyReaderTheme(element, prefs({ theme, themeMode: mode, themeSource: "preset" }), false);
+        assertThemeTokensAndContrast(properties, mode === "dark", `preset:${theme}:${mode}`);
+      });
+    }
+  }
+
+  for (const seed of ["#35a7d8", "#2c9c87", "#ffb64d", "#8ab4f8", "#ff0000", "#00ff00", "#111111", "#ffffff"]) {
+    for (const mode of ["light", "dark"] as const) {
+      it(`emits all 19 M3 tokens and passes AA contrast for seed ${seed} (${mode})`, () => {
+        const { element, properties } = createFakeRoot();
+        applyReaderTheme(element, prefs({ themeMode: mode, themeSource: "seed", themeSeedColor: seed }), false);
+        assertThemeTokensAndContrast(properties, mode === "dark", `seed:${seed}:${mode}`);
+      });
+    }
+  }
+
+  const customCases: { name: string; colors: ThemeCustomColors }[] = [
+    {
+      name: "default custom palette",
+      colors: { primary: "#35a7d8", secondary: "#ffc4d6", tertiary: "#ffe27a", surface: "#f7fcff" }
+    },
+    {
+      name: "all-white adversarial",
+      colors: { primary: "#ffffff", secondary: "#ffffff", tertiary: "#ffffff", surface: "#ffffff" }
+    },
+    {
+      name: "all-black adversarial",
+      colors: { primary: "#000000", secondary: "#000000", tertiary: "#000000", surface: "#000000" }
+    },
+    {
+      name: "mid-gray adversarial",
+      colors: { primary: "#808080", secondary: "#808080", tertiary: "#808080", surface: "#808080" }
+    },
+    {
+      name: "neon yellow on light surface",
+      colors: { primary: "#ffff00", secondary: "#00ffff", tertiary: "#ff00ff", surface: "#f7fcff" }
+    },
+    {
+      name: "dark navy on dark surface",
+      colors: { primary: "#0a1020", secondary: "#1a2030", tertiary: "#2a3040", surface: "#080b12" }
+    }
+  ];
+
+  for (const { name, colors } of customCases) {
+    for (const mode of ["light", "dark"] as const) {
+      it(`enforces AA contrast on derived tokens for custom mode (${name}, ${mode})`, () => {
+        const { element, properties } = createFakeRoot();
+        applyReaderTheme(element, prefs({ themeMode: mode, themeSource: "custom", customColors: colors }), false);
+        const label = `custom:${name}:${mode}`;
+
+        for (const token of REQUIRED_MD_TOKENS) {
+          expect(properties.get(token), `${label} missing ${token}`).toBeTruthy();
+        }
+        const streak = properties.get("--natsu-streak-color")!;
+        expect(streak, `${label} missing --natsu-streak-color`).toMatch(/^#[0-9a-f]{6}$/i);
+
+        const primary = properties.get("--md-sys-color-primary")!;
+        const onPrimary = properties.get("--md-sys-color-on-primary")!;
+        const primaryRgb = properties.get("--md-sys-color-primary-rgb")!;
+        const surface = properties.get("--md-sys-color-surface")!;
+        const onSurface = properties.get("--md-sys-color-on-surface")!;
+        const onSurfaceVariant = properties.get("--md-sys-color-on-surface-variant")!;
+        const surfaceContainer = properties.get("--md-sys-color-surface-container")!;
+        const surfaceContainerHigh = properties.get("--md-sys-color-surface-container-high")!;
+        const surfaceContainerHighest = properties.get("--md-sys-color-surface-container-highest")!;
+        const outline = properties.get("--md-sys-color-outline")!;
+        const error = properties.get("--md-sys-color-error")!;
+        const inverseSurface = properties.get("--md-sys-color-inverse-surface")!;
+        const inverseOnSurface = properties.get("--md-sys-color-inverse-on-surface")!;
+
+        const { r, g, b } = hexToRgb(primary);
+        expect(primaryRgb, `${label} primary-rgb mismatch`).toBe(`${r} ${g} ${b}`);
+
+        expect(contrastRatio(onSurface, surface), `${label} onSurface/surface`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onSurface, surfaceContainer), `${label} onSurface/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onSurface, surfaceContainerHigh), `${label} onSurface/surfaceContainerHigh`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onSurface, surfaceContainerHighest), `${label} onSurface/surfaceContainerHighest`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onSurfaceVariant, surface), `${label} onSurfaceVariant/surface`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onSurfaceVariant, surfaceContainer), `${label} onSurfaceVariant/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onSurfaceVariant, surfaceContainerHigh), `${label} onSurfaceVariant/surfaceContainerHigh`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(onPrimary, primary), `${label} onPrimary/primary`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(error, surface), `${label} error/surface`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(error, surfaceContainer), `${label} error/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(error, surfaceContainerHigh), `${label} error/surfaceContainerHigh`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(streak, surface), `${label} streak/surface`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(streak, surfaceContainer), `${label} streak/surfaceContainer`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(inverseOnSurface, inverseSurface), `${label} inverseOnSurface/inverseSurface`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(outline, surface), `${label} outline/surface`).toBeGreaterThanOrEqual(3);
+        expect(contrastRatio(outline, surfaceContainer), `${label} outline/surfaceContainer`).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
 });
 
 describe("applyReaderTheme token contract", () => {
@@ -166,15 +345,19 @@ describe("applyReaderTheme token contract", () => {
       true
     );
 
-    expect(props.get("--md-sys-color-primary")).toBe("#102030");
-    expect(props.get("--md-sys-color-primary-rgb")).toBe("16 32 48");
-    expect(props.get("--md-sys-color-surface")).toBe("#121314");
+    const primary = props.get("--md-sys-color-primary");
+    expect(primary).toMatch(/^#[0-9a-f]{6}$/i);
+    const { r, g, b } = hexToRgb(primary!);
+    expect(props.get("--md-sys-color-primary-rgb")).toBe(`${r} ${g} ${b}`);
+    expect(props.get("--md-sys-color-surface")).toMatch(/^#[0-9a-f]{6}$/i);
     expect(props.get("--md-sys-color-on-surface")).toBeTruthy();
     expect(props.get("--md-sys-color-on-surface-variant")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container-lowest")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container-high")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container-highest")).toBeTruthy();
+    expect(contrastRatio(props.get("--md-sys-color-on-primary")!, primary!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(props.get("--md-sys-color-on-surface")!, props.get("--md-sys-color-surface")!)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("defines every --md-sys-color-* token referenced in src/styles/*.css and src/**/*.tsx", () => {
@@ -307,7 +490,28 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
             contrastRatio(tokens.mutedInk, surface),
             `${theme} (${isDark ? "dark" : "light"}) mutedInk on ${surface}`
           ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            contrastRatio(tokens.streak, surface),
+            `${theme} (${isDark ? "dark" : "light"}) streak on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            contrastRatio(tokens.error, surface),
+            `${theme} (${isDark ? "dark" : "light"}) error on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
         }
+
+        expect(
+          contrastRatio(tokens.onError, tokens.error),
+          `${theme} (${isDark ? "dark" : "light"}) onError on error`
+        ).toBeGreaterThanOrEqual(4.5);
+
+        const segmentedBg = isDark ? tokens.elevatedOverlayHigh : tokens.surfaceContainerLowest;
+        expect(
+          contrastRatio(tokens.primaryInk, segmentedBg),
+          `${theme} (${isDark ? "dark" : "light"}) primaryInk on segmented indicator`
+        ).toBeGreaterThanOrEqual(4.5);
 
         expect(
           contrastRatio(tokens.accent, tokens.paperSurface),
@@ -352,6 +556,29 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
   });
 
   it("emits all 19 Material color tokens and all 4 glass elevation tiers in applyReaderTheme", () => {
+    const { element: fakeRoot, properties: props } = createFakeRoot();
+
+    for (const theme of ALL_THEMES) {
+      for (const mode of ["light", "dark"] as const) {
+        props.clear();
+        applyReaderTheme(fakeRoot, prefs({ theme, themeMode: mode }), mode === "dark", "#E59A46");
+
+        for (const token of REQUIRED_MD_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        for (const token of REQUIRED_SEMANTIC_STATUS_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        for (const token of REQUIRED_GLASS_TIER_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        expect(props.get("--reader-danger")).toBe(props.get("--md-sys-color-error"));
+        expect(fakeRoot.dataset.themeMode).toBe(mode);
+      }
+    }
+  });
+
+  it("emits mode-adaptive danger, streak, and segmented tokens in seed and custom theme modes", () => {
     const props = new Map<string, string>();
     const fakeRoot = {
       dataset: {} as Record<string, string>,
@@ -362,19 +589,48 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
       }
     } as unknown as HTMLElement;
 
-    for (const theme of ALL_THEMES) {
-      for (const mode of ["light", "dark"] as const) {
-        props.clear();
-        applyReaderTheme(fakeRoot, prefs({ theme, themeMode: mode }), mode === "dark", "#E59A46");
+    for (const themeSource of ["seed", "custom"] as const) {
+      props.clear();
+      applyReaderTheme(
+        fakeRoot,
+        prefs({
+          themeSource,
+          themeMode: "light",
+          ...(themeSource === "custom"
+            ? { customColors: { ...DEFAULT_CUSTOM_COLORS, surface: "#f7fcff" } }
+            : {})
+        }),
+        false
+      );
+      const lightDanger = props.get("--reader-danger");
+      const lightStreak = props.get("--reader-streak");
+      const lightSegmentedBg = props.get("--segmented-indicator-bg");
 
-        for (const token of REQUIRED_MD_TOKENS) {
-          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
-        }
-        for (const token of REQUIRED_GLASS_TIER_TOKENS) {
-          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
-        }
-        expect(fakeRoot.dataset.themeMode).toBe(mode);
-      }
+      props.clear();
+      applyReaderTheme(
+        fakeRoot,
+        prefs({
+          themeSource,
+          themeMode: "dark",
+          ...(themeSource === "custom"
+            ? { customColors: { ...DEFAULT_CUSTOM_COLORS, surface: "#121620" } }
+            : {})
+        }),
+        true
+      );
+      const darkDanger = props.get("--reader-danger");
+      const darkStreak = props.get("--reader-streak");
+      const darkSegmentedBg = props.get("--segmented-indicator-bg");
+
+      expect(lightDanger).toBeTruthy();
+      expect(darkDanger).toBeTruthy();
+      expect(lightDanger).not.toBe(darkDanger);
+      expect(lightStreak).toBeTruthy();
+      expect(darkStreak).toBeTruthy();
+      expect(lightStreak).not.toBe(darkStreak);
+      expect(lightSegmentedBg).toBeTruthy();
+      expect(darkSegmentedBg).toBeTruthy();
+      expect(lightSegmentedBg).not.toBe(darkSegmentedBg);
     }
   });
 
@@ -544,5 +800,223 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
       contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface-container")!)
     ).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--focus-ring-halo")!)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Luminance-adaptive custom theme contrast", () => {
+  it("Audit scenario 1: dark mode with light custom surface #f7fcff derives light polarity and >= 4.5:1 text contrast", () => {
+    const { root, props } = createFakeRoot();
+    applyReaderTheme(
+      root,
+      prefs({
+        themeMode: "dark",
+        themeSource: "custom",
+        customColors: {
+          primary: "#35a7d8",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#f7fcff"
+        }
+      }),
+      true
+    );
+
+    const surface = props.get("--md-sys-color-surface")!;
+    const container = props.get("--md-sys-color-surface-container")!;
+    const ink = props.get("--reader-ink")!;
+    const muted = props.get("--reader-muted")!;
+
+    expect(surface).toBe("#f7fcff");
+    expect(props.get("--reader-bg")).toBe("#f7fcff");
+    expect(root.dataset.themeMode).toBe("light");
+    expect(props.get("color-scheme")).toBe("light");
+    expect(props.get("--md-sys-color-on-surface")).toBe(ink);
+    expect(props.get("--md-sys-color-on-surface-variant")).toBe(muted);
+    expect(props.get("--cover-shade")).toBe("rgb(15 39 48 / 78%)");
+    expect(props.get("--glass-highlight")).toContain("48%");
+    expect(props.get("--glass-bg")).toContain(container);
+    expect(props.get("--glass-line")).toContain(props.get("--md-sys-color-outline-variant")!);
+
+    expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(muted, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(ink, container)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(muted, container)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("Audit scenario 2: light mode with dark custom surface #121620 derives dark polarity and >= 4.5:1 text contrast", () => {
+    const { root, props } = createFakeRoot();
+    applyReaderTheme(
+      root,
+      prefs({
+        themeMode: "light",
+        themeSource: "custom",
+        customColors: {
+          primary: "#35a7d8",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#121620"
+        }
+      }),
+      false
+    );
+
+    const surface = props.get("--md-sys-color-surface")!;
+    const container = props.get("--md-sys-color-surface-container")!;
+    const ink = props.get("--reader-ink")!;
+    const muted = props.get("--reader-muted")!;
+
+    expect(surface).toBe("#121620");
+    expect(root.dataset.themeMode).toBe("dark");
+    expect(props.get("color-scheme")).toBe("dark");
+    expect(props.get("--cover-shade")).toBe("rgb(4 7 11 / 82%)");
+    expect(props.get("--glass-highlight")).toContain("11%");
+
+    expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(muted, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(ink, container)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(muted, container)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("Audit scenarios 3 & 4: primary button labels meet >= 4.5:1 for #35a7d8, #ffe27a, and mid-luminance primaries", () => {
+    const primaries = ["#35a7d8", "#ffe27a", "#ffffff", "#000000", "#767676", "#d97706", "#10b981", "#1d4ed8"];
+
+    for (const primary of primaries) {
+      const { root, props } = createFakeRoot();
+      applyReaderTheme(
+        root,
+        prefs({
+          themeMode: "light",
+          themeSource: "custom",
+          customColors: {
+            primary,
+            secondary: "#ffc4d6",
+            tertiary: "#ffe27a",
+            surface: "#f7fcff"
+          }
+        }),
+        false
+      );
+
+      expect(props.get("--md-sys-color-primary")).toBe(primary);
+      const onPrimary = props.get("--md-sys-color-on-primary")!;
+      expect(
+        contrastRatio(onPrimary, primary),
+        `onPrimary ${onPrimary} on primary ${primary}`
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("guarantees >= 4.5:1 body and muted contrast across mid-luminance and extreme custom surfaces", () => {
+    const surfaces = ["#000000", "#121620", "#4a5568", "#747474", "#767676", "#888888", "#dce9ee", "#f7fcff", "#ffffff"];
+
+    for (const surface of surfaces) {
+      const { root, props } = createFakeRoot();
+      applyReaderTheme(
+        root,
+        prefs({
+          themeMode: "dark",
+          themeSource: "custom",
+          customColors: {
+            primary: "#35a7d8",
+            secondary: "#ffc4d6",
+            tertiary: "#ffe27a",
+            surface
+          }
+        }),
+        true
+      );
+
+      const ink = props.get("--reader-ink")!;
+      const muted = props.get("--reader-muted")!;
+      const container = props.get("--md-sys-color-surface-container")!;
+      const containerHigh = props.get("--md-sys-color-surface-container-high")!;
+      const containerHighest = props.get("--md-sys-color-surface-container-highest")!;
+
+      for (const bg of [surface, container, containerHigh, containerHighest]) {
+        expect(contrastRatio(ink, bg), `ink ${ink} on ${bg} (surface ${surface})`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(muted, bg), `muted ${muted} on ${bg} (surface ${surface})`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("preserves exact user custom hex values for primary, secondary, tertiary, and surface", () => {
+    const custom = {
+      primary: "#35a7d8",
+      secondary: "#a1b2c3",
+      tertiary: "#f4d03f",
+      surface: "#121620"
+    };
+    const { root, props } = createFakeRoot();
+    applyReaderTheme(root, prefs({ themeMode: "light", themeSource: "custom", customColors: custom }), false);
+
+    expect(props.get("--md-sys-color-primary")).toBe(custom.primary);
+    expect(props.get("--md-sys-color-secondary")).toBe(custom.secondary);
+    expect(props.get("--md-sys-color-tertiary")).toBe(custom.tertiary);
+    expect(props.get("--md-sys-color-surface")).toBe(custom.surface);
+    expect(props.get("--reader-bg")).toBe(custom.surface);
+    expect(props.get("--reader-paper")).toBe(custom.surface);
+  });
+
+  it("keeps book cover seedOverride precedence even when themeSource is custom", () => {
+    const { root, props } = createFakeRoot();
+    applyReaderTheme(
+      root,
+      prefs({
+        theme: "ramune",
+        themeMode: "dark",
+        themeSource: "custom",
+        customColors: {
+          primary: "#ffe27a",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#f7fcff"
+        }
+      }),
+      true,
+      "#E59A46"
+    );
+
+    expect(root.dataset.themeMode).toBe("dark");
+    expect(props.get("--md-sys-color-surface")).not.toBe("#f7fcff");
+  });
+
+  it("seeds dark-compatible custom colors when switching to custom mode in dark mode", () => {
+    expect(isDefaultCustomColors(DEFAULT_CUSTOM_COLORS)).toBe(true);
+    expect(
+      isDefaultCustomColors({
+        ...DEFAULT_CUSTOM_COLORS,
+        surface: "#121620"
+      })
+    ).toBe(false);
+
+    const darkSeeded = deriveCustomColorsForMode(
+      prefs({ theme: "ramune", themeMode: "dark", themeSource: "preset" }),
+      true
+    );
+    const { root, props } = createFakeRoot();
+    applyReaderTheme(
+      root,
+      prefs({ theme: "ramune", themeMode: "dark", themeSource: "custom", customColors: darkSeeded }),
+      true
+    );
+
+    expect(root.dataset.themeMode).toBe("dark");
+    expect(contrastRatio(props.get("--reader-ink")!, darkSeeded.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(props.get("--reader-muted")!, darkSeeded.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(props.get("--md-sys-color-on-primary")!, darkSeeded.primary)).toBeGreaterThanOrEqual(4.5);
+
+    const lightSeeded = deriveCustomColorsForMode(
+      prefs({ theme: "ramune", themeMode: "light", themeSource: "preset" }),
+      false
+    );
+    const lightRoot = createFakeRoot();
+    applyReaderTheme(
+      lightRoot.root,
+      prefs({ theme: "ramune", themeMode: "light", themeSource: "custom", customColors: lightSeeded }),
+      false
+    );
+    expect(lightRoot.root.dataset.themeMode).toBe("light");
+    expect(contrastRatio(lightRoot.props.get("--reader-ink")!, lightSeeded.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(lightRoot.props.get("--md-sys-color-on-primary")!, lightSeeded.primary)).toBeGreaterThanOrEqual(4.5);
   });
 });

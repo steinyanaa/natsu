@@ -86,7 +86,7 @@
 
 .stats-bar-track {
   height: 8px;
-  background: var(--md-sys-color-surface-container-high, #e0e0e0);
+  background: var(--md-sys-color-surface-container-high);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -461,29 +461,61 @@
 /* ═══ 书籍选中状态 ══════════════════════════════════════════════════════════ */
 .book-tile.selected {
   outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
   border-radius: 14px;
 }
 
-.tile-selected-badge {
+.tile-select-toggle {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 10px;
+  right: 10px;
   z-index: 6;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border-radius: 50%;
-  background: var(--md-sys-color-primary);
+  border: 2px solid rgb(255 255 255 / 88%);
+  background: rgb(255 255 255 / 22%);
+  backdrop-filter: blur(8px);
+  color: var(--md-sys-color-on-primary, #fff);
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
-.tile-selected-badge::after {
-  content: "✓";
-  color: var(--md-sys-color-on-primary);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
+.tile-select-toggle:hover {
+  background: rgb(255 255 255 / 38%);
+}
+
+.book-tile:hover .tile-select-toggle,
+.book-tile:focus-within .tile-select-toggle,
+.tile-select-toggle:focus-visible,
+.tile-select-toggle.selected,
+.book-shelf[data-has-selection="true"] .tile-select-toggle {
+  opacity: 1;
+}
+
+.tile-select-toggle.selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+.book-shelf.list .tile-select-toggle {
+  position: static;
+  width: 24px;
+  height: 24px;
+  border-color: var(--md-sys-color-outline, #79747e);
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.book-shelf.list .tile-select-toggle.selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
 }
 
 /* ═══ 标签/收藏夹下拉菜单 ═══════════════════════════════════════════════════ */
@@ -804,13 +836,8 @@ dialog.modal-dialog.command-backdrop::backdrop {
   gap: 5px;
   font-size: 13px;
   font-weight: 600;
-  color: #b83c00;
+  color: var(--natsu-streak-color, var(--reader-streak));
   margin-top: 2px;
-}
-
-:root[data-theme="natsumatsuri"] .goal-streak,
-:root[data-theme="google-night"] .goal-streak {
-  color: #ffab70;
 }
 
 /* ═══ 设置数字输入 ══════════════════════════════════════════════════════════ */
@@ -942,6 +969,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
   height: 100%;
   background: var(--glass-track-fill);
   border-radius: 999px;
+  pointer-events: none;
   transition: width 120ms linear;
 }
 
@@ -953,7 +981,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
   border-radius: 50%;
   background: color-mix(in oklab, var(--glass-ink) 40%, transparent);
   transform: translate(-50%, -50%);
-  cursor: pointer;
+  pointer-events: none;
   transition: background 160ms, transform 160ms;
 }
 
@@ -1117,8 +1145,20 @@ dialog.modal-dialog.command-backdrop::backdrop {
   to   { opacity: 0; }
 }
 
-.reduce-motion .open-book-transition {
-  display: none;
+@media (prefers-reduced-motion: reduce) {
+  .page-curl-overlay,
+  .open-book-transition {
+    display: none !important;
+    animation: none !important;
+  }
+}
+
+.reduce-motion .page-curl-overlay,
+.reduce-motion .open-book-transition,
+[data-motion="reduced"] .page-curl-overlay,
+[data-motion="reduced"] .open-book-transition {
+  display: none !important;
+  animation: none !important;
 }
 
 /* ── Dictionary Popover ─────────────────────────────────── */
@@ -1605,4 +1645,9 @@ dialog.modal-dialog.bottom-sheet-overlay::backdrop {
   color: var(--reader-muted);
   text-align: center;
   margin: 0;
+}
+
+.soft-button.zlib-logout-btn {
+  color: var(--reader-danger);
+  border-color: var(--reader-danger);
 }

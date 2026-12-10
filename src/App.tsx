@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
   FolderOpen,
   FolderPlus,
   Globe2,
@@ -16,6 +17,7 @@ import { createTranslator } from "./i18n";
 import { computeRailScrollFade, type RailScrollFadeState } from "./app/railScrollFade";
 
 import { OpenBookTransition } from "./reader/OpenBookTransition";
+import { LiveStatus } from "./components/LiveStatus";
 import { SearchInput } from "./components/SearchInput";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
@@ -23,6 +25,7 @@ import { LoadingStrip } from "./reader/ReaderState";
 import { applyReaderTheme } from "./themeEngine";
 import { extractSeedFromImage } from "./reader/coverThemeColor";
 import type { BookRecord, Collection, ReaderPreferences } from "./types";
+import { extractDroppedFilePaths } from "./app/droppedFilePaths";
 import { useLibrary } from "./app/useLibrary";
 import { useReaderNavigation } from "./app/useReaderNavigation";
 import { useCovers } from "./app/useCovers";
@@ -80,6 +83,7 @@ const fallbackPreferences: ReaderPreferences = {
   pageTurnDistance: "normal",
   readerChromeDelayMs: 2400,
   immersive: false,
+  singleKeyShortcuts: true,
   preferencesVersion: 6,
   dailyGoalMinutes: 30,
   dictionaryEnabled: true,
@@ -127,7 +131,8 @@ function normalizePreferences(preferences?: Partial<ReaderPreferences>): ReaderP
     },
     preloadIntensity: preferences?.preloadIntensity ?? defaults.preloadIntensity,
     pageTurnDistance: preferences?.pageTurnDistance ?? defaults.pageTurnDistance,
-    readerChromeDelayMs: preferences?.readerChromeDelayMs ?? defaults.readerChromeDelayMs
+    readerChromeDelayMs: preferences?.readerChromeDelayMs ?? defaults.readerChromeDelayMs,
+    singleKeyShortcuts: preferences?.singleKeyShortcuts ?? defaults.singleKeyShortcuts
   };
 }
 
@@ -254,11 +259,12 @@ export function App() {
   useEveningMode(preferences);
   useAccessibilityPreferences();
 
+  const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
+
   useEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     let cancelled = false;
-    const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
 
     const apply = async () => {
       if (preferences.coverTheme && activeBook && activeCoverUrl) {
@@ -278,7 +284,7 @@ export function App() {
       cancelled = true;
       media.removeEventListener("change", apply);
     };
-  }, [activeBook, coverUrls, preferences]);
+  }, [activeBook, activeCoverUrl, preferences]);
 
   const t = useMemo(() => createTranslator(preferences.language), [preferences.language]);
   const recentBook = useMemo(
@@ -340,6 +346,16 @@ export function App() {
     });
   }, [openBookHook, setBooks]);
 
+  const handleSelectBook = useCallback((id: string, ctrl: boolean) => {
+    if (ctrl) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+      });
+    }
+  }, []);
+
   // 弹确认框
   const removeBook = useCallback((book: BookRecord) => {
     setConfirmBook(book);
@@ -373,11 +389,10 @@ export function App() {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setDragActive(false);
-    const paths: string[] = [];
-    for (const file of Array.from(e.dataTransfer.files)) {
-      const p = (file as File & { path?: string }).path;
-      if (p) paths.push(p);
-    }
+    const paths = extractDroppedFilePaths(
+      e.dataTransfer.files,
+      (file) => window.readerApi.getPathForFile(file)
+    );
     if (!paths.length) return;
     setImporting(true);
     try {
@@ -553,9 +568,9 @@ export function App() {
         <header className="library-header">
           <div className="library-title">
             <p className="eyebrow library-brand">夏の読書</p>
-            <span className="library-count">
+            <LiveStatus as="span" variant="status" className="library-count">
               {filteredBooks.length} / {books.length}
-            </span>
+            </LiveStatus>
           </div>
 
           <div className="header-actions">
@@ -586,6 +601,7 @@ export function App() {
           <div className="toolbar-left">
             <SegmentedControl
               value={filter}
+              ariaLabel="书籍格式筛选"
               options={[
                 ["all", t("all")],
                 ["novels", t("novels")],
@@ -598,19 +614,22 @@ export function App() {
 
           <div className="toolbar-right">
             {section !== "stats" && section !== "recent" && (
-              <select
-                className="sort-select"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as ShelfSort)}
-                aria-label={t("sortBy")}
-                title={t("sortBy")}
-              >
-                <option value="recent">{t("sortRecent")}</option>
-                <option value="title">{t("sortTitle")}</option>
-                <option value="author">{t("sortAuthor")}</option>
-                <option value="progress">{t("sortProgress")}</option>
-                <option value="size">{t("sortSize")}</option>
-              </select>
+              <span className="sort-select-wrap">
+                <select
+                  className="sort-select"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as ShelfSort)}
+                  aria-label={t("sortBy")}
+                  title={t("sortBy")}
+                >
+                  <option value="recent">{t("sortRecent")}</option>
+                  <option value="title">{t("sortTitle")}</option>
+                  <option value="author">{t("sortAuthor")}</option>
+                  <option value="progress">{t("sortProgress")}</option>
+                  <option value="size">{t("sortSize")}</option>
+                </select>
+                <ChevronDown className="sort-select-chevron" size={14} aria-hidden="true" />
+              </span>
             )}
             <ViewMorph value={view} t={t} onChange={setView} />
           </div>
@@ -659,15 +678,7 @@ export function App() {
             onOpen={openBook}
             onRemove={removeBook}
             onEdit={setEditBook}
-            onSelect={(id, ctrl) => {
-              if (ctrl) {
-                setSelectedIds((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(id)) next.delete(id); else next.add(id);
-                  return next;
-                });
-              }
-            }}
+            onSelect={handleSelectBook}
             onToggleCollection={toggleBookInCollection}
             onRefetchCover={refetchCover}
             fetchingCoverIds={fetchingCoverIds}
@@ -741,16 +752,18 @@ export function App() {
       ) : null}
 
       {/* 批量操作浮动栏 */}
-      {selectedIds.size > 0 ? (
-        <div className="batch-bar">
-          <span className="batch-count">{selectedIds.size} 本已选</span>
-          <button className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
-          <button className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
-            <Trash2 size={16} />
-            <span>{t("batchDelete")}</span>
-          </button>
-        </div>
-      ) : null}
+      <LiveStatus as="div" variant="status" className="batch-bar" aria-label="批量操作栏">
+        {selectedIds.size > 0 ? (
+          <>
+            <span className="batch-count">{selectedIds.size} 本已选</span>
+            <button type="button" className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
+            <button type="button" className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
+              <Trash2 size={16} />
+              <span>{t("batchDelete")}</span>
+            </button>
+          </>
+        ) : null}
+      </LiveStatus>
 
       {/* 批量删除确认 */}
       {batchConfirm ? (

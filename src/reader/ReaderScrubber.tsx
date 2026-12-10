@@ -2,6 +2,7 @@ import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import type { ReaderProgress, TextChapter, TocItem } from "../types";
+import { readerScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
 
 interface ReaderScrubberProps {
   progress: ReaderProgress;
@@ -95,8 +96,13 @@ export function ReaderScrubber({
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!isDraggingRef.current) return;
       const pct = getTrackPercent(e.clientX);
+      if (!isDraggingRef.current) {
+        const nearestIdx = percentToChapterIndex(pct, chapters.length);
+        const dotPct = chapterIndexToPercent(nearestIdx, chapters.length);
+        setHoverDotIndex(Math.abs(pct - dotPct) <= 0.04 ? nearestIdx : undefined);
+        return;
+      }
       setDragPercent(pct);
 
       const chIdx = percentToChapterIndex(pct, chapters.length);
@@ -147,20 +153,15 @@ export function ReaderScrubber({
       const currentChIdx = chapters.findIndex((ch) => ch.id === progress.chapterId);
       const baseIdx = currentChIdx >= 0 ? currentChIdx : percentToChapterIndex(currentPercent, chapters.length);
 
-      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-        e.preventDefault();
-        const next = Math.min(chapters.length - 1, baseIdx + 1);
-        if (chapters[next]) onSeekChapter(chapters[next].id);
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-        e.preventDefault();
-        const prev = Math.max(0, baseIdx - 1);
-        if (chapters[prev]) onSeekChapter(chapters[prev].id);
-      } else if (e.key === "Home") {
-        e.preventDefault();
-        if (chapters[0]) onSeekChapter(chapters[0].id);
-      } else if (e.key === "End") {
-        e.preventDefault();
-        if (chapters[chapters.length - 1]) onSeekChapter(chapters[chapters.length - 1].id);
+      const nextIdx = scrubberKeyNextIndex(baseIdx, chapters.length, e.key);
+      if (nextIdx === null) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (chapters[nextIdx]) {
+        onSeekChapter(chapters[nextIdx].id);
       }
     },
     [chapters, currentPercent, onSeekChapter, progress.chapterId]
@@ -172,9 +173,12 @@ export function ReaderScrubber({
   }
 
   const fillPercent = displayPercent * 100;
-  const activeChapterIdx = chapters.findIndex((ch) => ch.id === progress.chapterId);
+  const currentChIdx = chapters.findIndex((ch) => ch.id === progress.chapterId);
+  const activeChIdx = currentChIdx >= 0 ? currentChIdx : percentToChapterIndex(currentPercent, chapters.length);
+  const activeChLabel = chapters[activeChIdx] ? getChapterLabel(chapters[activeChIdx], flatToc) : undefined;
+  const sliderA11y = readerScrubberA11y(activeChIdx, chapters.length, currentPercent, activeChLabel);
   const displayChapterNum =
-    (activeChapterIdx >= 0 ? activeChapterIdx : percentToChapterIndex(displayPercent, chapters.length)) + 1;
+    (currentChIdx >= 0 ? currentChIdx : percentToChapterIndex(displayPercent, chapters.length)) + 1;
 
   return (
     <div className="reader-scrubber" onFocusCapture={onFocusCapture}>
@@ -182,16 +186,16 @@ export function ReaderScrubber({
         <div
           ref={trackRef}
           className="reader-scrubber-track"
-          role="slider"
-          tabIndex={0}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(currentPercent * 100)}
-          aria-label="Chapter progress"
+          {...sliderA11y}
           onKeyDown={handleKeyDown}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerLeave={() => {
+            if (!isDraggingRef.current) {
+              setHoverDotIndex(undefined);
+            }
+          }}
           onPointerCancel={() => {
             isDraggingRef.current = false;
             setDragging(false);
@@ -201,13 +205,14 @@ export function ReaderScrubber({
           {/* Filled portion */}
           <div
             className="reader-scrubber-fill"
+            aria-hidden="true"
             style={{
               width: `${fillPercent}%`,
               transition: dragging || reduceMotion ? "none" : undefined
             }}
           />
 
-          {/* Chapter dots */}
+          {/* Chapter dots (decorative only; seeking handled on slider track coordinates) */}
           {chapters.map((chapter, i) => {
             const dotPercent = chapterIndexToPercent(i, chapters.length) * 100;
             const isNear =
@@ -219,14 +224,7 @@ export function ReaderScrubber({
                 key={chapter.id}
                 className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
                 style={{ left: `${dotPercent}%` }}
-                title={getChapterLabel(chapter, flatToc)}
                 aria-hidden="true"
-                onPointerEnter={() => setHoverDotIndex(i)}
-                onPointerLeave={() => setHoverDotIndex(undefined)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSeekChapter(chapter.id);
-                }}
               />
             );
           })}
@@ -234,6 +232,7 @@ export function ReaderScrubber({
           {/* Drag handle */}
           <div
             className={`reader-scrubber-handle${dragging ? " dragging" : ""}`}
+            aria-hidden="true"
             style={{
               left: `${fillPercent}%`,
               transition: dragging || reduceMotion ? "none" : undefined
@@ -245,6 +244,7 @@ export function ReaderScrubber({
             <AdaptiveGlassCapsule
               variant="popover"
               className="reader-scrubber-tooltip"
+              aria-hidden="true"
               style={{ left: `${tooltip.x * 100}%` }}
             >
               {tooltip.label}
@@ -254,6 +254,7 @@ export function ReaderScrubber({
             <AdaptiveGlassCapsule
               variant="popover"
               className="reader-scrubber-tooltip"
+              aria-hidden="true"
               style={{
                 left: `${chapterIndexToPercent(hoverDotIndex, chapters.length) * 100}%`
               }}

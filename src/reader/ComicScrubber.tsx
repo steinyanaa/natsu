@@ -2,7 +2,7 @@ import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
 import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import { useReaderChromeContext } from "./ReaderChromeContext";
-import { resolveComicScrubberKeyPage } from "./comicScrubberKeyboard";
+import { comicScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
 
 /**
  * Page seek bar for comic/image readers (which have no chapter scrubber).
@@ -74,8 +74,8 @@ export function ComicScrubber({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      const nextPage = resolveComicScrubberKeyPage(e.key, currentPage, pageCount, rtl);
-      if (nextPage === undefined) return;
+      const nextPage = scrubberKeyNextIndex(currentPage, pageCount, e.key, { rtl });
+      if (nextPage === null) return;
       e.preventDefault();
       e.stopPropagation();
       onSeek(nextPage);
@@ -88,6 +88,7 @@ export function ComicScrubber({
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
   const fillPercent = (rtl ? 1 - fillRatio : fillRatio) * 100;
   const thumbUrl = hover ? requestThumb(hover.page) : undefined;
+  const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
 
   return (
     <div className="comic-scrubber" onFocusCapture={onFocusCapture}>
@@ -99,12 +100,7 @@ export function ComicScrubber({
         <div
           ref={trackRef}
           className="comic-scrubber-track"
-          role="slider"
-          tabIndex={0}
-          aria-valuemin={1}
-          aria-valuemax={pageCount}
-          aria-valuenow={currentPage + 1}
-          aria-label="Page progress"
+          {...sliderA11y}
           onKeyDown={handleKeyDown}
           onPointerDown={handleDown}
           onPointerMove={handleMove}
@@ -112,10 +108,10 @@ export function ComicScrubber({
           onPointerCancel={endDrag}
           onPointerLeave={() => !draggingRef.current && setHover(undefined)}
         >
-          <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} />
-          <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} />
+          <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} aria-hidden="true" />
+          <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} aria-hidden="true" />
           {hover && (
-            <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }}>
+            <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }} aria-hidden="true">
               <AdaptiveGlassCapsule variant="popover" className="comic-scrubber-preview-card">
                 <div className="comic-scrubber-thumb">
                   {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}

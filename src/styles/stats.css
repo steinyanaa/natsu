@@ -534,7 +534,7 @@
   border-radius: 12px;
   box-shadow: var(--glass-specular-rim), 0 12px 32px rgba(0, 0, 0, 0.28);
   min-width: 160px;
-  z-index: 200;
+  z-index: var(--z-popover);
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -592,7 +592,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 18px;
-  z-index: 300;
+  z-index: var(--z-floating);
   animation: batch-bar-in 200ms var(--ease-soft) both;
   will-change: transform;
 }
@@ -896,20 +896,21 @@ dialog.modal-dialog.command-backdrop::backdrop {
   flex-shrink: 0;
 }
 
-/* ── Reader Scrubber ─────────────────────────────────────── */
+/* ── Reader Scrubber (floating Liquid Glass capsule) ── */
 .reader-scrubber {
   position: absolute;
   bottom: 20px;
   left: 0;
   right: 0;
-  z-index: 22;
+  z-index: var(--z-chrome);
   display: flex;
   justify-content: center;
   padding: 0 24px;
   pointer-events: none;
   transition:
-    opacity 300ms var(--ease-soft),
-    transform 300ms var(--ease-soft);
+    opacity 220ms var(--ease-soft),
+    transform 320ms var(--ease-shutter);
+  will-change: transform, opacity;
 }
 
 .reader-shell.controls-hidden .reader-scrubber {
@@ -920,12 +921,20 @@ dialog.modal-dialog.command-backdrop::backdrop {
 
 .reader-shell.controls-hidden .reader-scrubber:focus-within {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
   pointer-events: auto;
 }
 
 .reader-shell.immersive .reader-scrubber {
-  display: none;
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+.reader-shell.immersive .reader-scrubber:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 
 .reader-scrubber-capsule {
@@ -958,8 +967,8 @@ dialog.modal-dialog.command-backdrop::backdrop {
 }
 
 .reader-scrubber-track:focus-visible .reader-scrubber-handle {
-  transform: translate(-50%, -50%) scale(1.25);
-  box-shadow: 0 0 0 3px var(--focus-ring-color);
+  transform: translate(-50%, -50%) scale(1.2);
+  box-shadow: 0 0 0 3px var(--glass-accent);
 }
 
 .reader-scrubber-fill {
@@ -1027,6 +1036,9 @@ dialog.modal-dialog.command-backdrop::backdrop {
 .reader-scrubber-tooltip {
   position: absolute;
   bottom: 28px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 5px 11px;
   border-radius: 999px;
   color: var(--glass-ink);
@@ -1041,7 +1053,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
 .page-curl-overlay {
   position: fixed;
   inset: 0;
-  z-index: 25;
+  z-index: var(--z-effect);
   pointer-events: none;
   perspective: 1800px;
 }
@@ -1109,7 +1121,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
 /* ── Open Book Transition ───────────────────────────────── */
 .open-book-transition {
   position: fixed;
-  z-index: 50;
+  z-index: var(--z-effect);
   pointer-events: none;
   background: var(--reader-bg, #fff);
   border-radius: 0;
@@ -1164,9 +1176,9 @@ dialog.modal-dialog.command-backdrop::backdrop {
 /* ── Dictionary Popover ─────────────────────────────────── */
 .dict-popover {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-popover);
   min-width: 200px;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 16px));
   padding: 12px 14px 10px;
   border-radius: 14px;
   background: var(--glass-bg);
@@ -1266,11 +1278,6 @@ dialog.modal-dialog.command-backdrop::backdrop {
 
 /* ── Pomodoro Alert ──────────────────────────────────────── */
 .pomodoro-alert {
-  position: fixed;
-  bottom: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 35;
   display: flex;
   align-items: center;
   gap: 10px;

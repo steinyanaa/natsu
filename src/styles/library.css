@@ -414,6 +414,16 @@
   transform: scale(1.06);
 }
 
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .book-shelf.grid .book-actions .adaptive-glass-capsule.icon-button {
+    background: var(--glass-solid-bg);
+    color: var(--glass-solid-ink);
+    border: 1.5px solid var(--glass-solid-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 .compact-action {
   min-height: 34px;
   padding: 0 12px;

@@ -58,6 +58,17 @@
   --reader-placeholder-tint: color-mix(in oklab, var(--reader-accent) 12%, var(--reader-paper));
   --reader-placeholder-glow: color-mix(in oklab, var(--reader-warm) 22%, transparent);
   --reader-placeholder-line: color-mix(in oklab, var(--reader-ink) 8%, transparent);
+  --z-content: 1;
+  --z-reader-controls: 10;
+  --z-chrome: 20;
+  --z-effect: 25;
+  --z-scrim: 30;
+  --z-panel: 40;
+  --z-floating: 50;
+  --z-popover: 60;
+  --z-toast: 70;
+  --z-modal: 80;
+  --z-drop: 90;
   --md-sys-color-error: #b3261e;
   --md-sys-color-on-error: #ffffff;
   --reader-danger: #b3261e;

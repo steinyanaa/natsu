@@ -90,6 +90,7 @@ export type TranslationKey =
   | "zoomIn"
   | "zoomOut"
   | "page"
+  | "brightness"
   | "progress"
   | "bookmarks"
   | "noBookmarks"
@@ -187,6 +188,7 @@ export type TranslationKey =
   | "highlightPink"
   | "addNote"
   | "lookupDictionary"
+  | "moreActions"
   | "ttsControls"
   | "ttsPlay"
   | "ttsPause"
@@ -298,6 +300,7 @@ const zh: Record<TranslationKey, string> = {
   zoomIn: "放大",
   zoomOut: "缩小",
   page: "页",
+  brightness: "亮度",
   progress: "进度",
   bookmarks: "书签",
   noBookmarks: "还没有书签",
@@ -395,6 +398,7 @@ const zh: Record<TranslationKey, string> = {
   highlightPink: "粉色高亮",
   addNote: "添加批注",
   lookupDictionary: "查词典",
+  moreActions: "更多",
   ttsControls: "朗读控制",
   ttsPlay: "开始朗读",
   ttsPause: "暂停朗读",
@@ -507,6 +511,7 @@ const ja: Record<TranslationKey, string> = {
   zoomIn: "拡大",
   zoomOut: "縮小",
   page: "ページ",
+  brightness: "明るさ",
   progress: "進捗",
   bookmarks: "しおり",
   noBookmarks: "しおりはまだありません",
@@ -604,6 +609,7 @@ const ja: Record<TranslationKey, string> = {
   highlightPink: "ピンクのハイライト",
   addNote: "メモを追加",
   lookupDictionary: "辞書で調べる",
+  moreActions: "もっと見る",
   ttsControls: "読み上げコントロール",
   ttsPlay: "読み上げを再生",
   ttsPause: "読み上げを一時停止",
@@ -716,6 +722,7 @@ const en: Record<TranslationKey, string> = {
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   page: "Page",
+  brightness: "Brightness",
   progress: "Progress",
   bookmarks: "Bookmarks",
   noBookmarks: "No bookmarks yet",
@@ -813,6 +820,7 @@ const en: Record<TranslationKey, string> = {
   highlightPink: "Pink highlight",
   addNote: "Add note",
   lookupDictionary: "Look up in dictionary",
+  moreActions: "More",
   ttsControls: "Read aloud controls",
   ttsPlay: "Play read aloud",
   ttsPause: "Pause read aloud",

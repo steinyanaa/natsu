@@ -3,6 +3,9 @@ import { useCallback, useRef, useState } from "react";
 import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import { useReaderChromeContext } from "./ReaderChromeContext";
 import { comicScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
+import { clampScrubberTooltipLeft } from "./selectionMenuState";
+
+const COMIC_PREVIEW_WIDTH = 124;
 
 /**
  * Page seek bar for comic/image readers (which have no chapter scrubber).
@@ -16,6 +19,7 @@ export function ComicScrubber({
   onSeek,
   requestThumb,
   backingBoost,
+  pageLabel,
   onFocusCapture
 }: {
   /** Total pages. */
@@ -24,8 +28,9 @@ export function ComicScrubber({
   currentPage: number;
   rtl: boolean;
   onSeek: (pageIndex: number) => void;
-  requestThumb: (index: number) => string | undefined;
+  requestThumb?: (index: number) => string | undefined;
   backingBoost?: number;
+  pageLabel?: string;
   onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   const { bottomBackingBoost } = useReaderChromeContext();
@@ -87,7 +92,15 @@ export function ComicScrubber({
 
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
   const fillPercent = (rtl ? 1 - fillRatio : fillRatio) * 100;
-  const thumbUrl = hover ? requestThumb(hover.page) : undefined;
+  const thumbUrl = hover && requestThumb ? requestThumb(hover.page) : undefined;
+  const trackWidth = trackRef.current?.clientWidth ?? 0;
+  const previewWidth = requestThumb ? COMIC_PREVIEW_WIDTH : 88;
+  const clampedHoverPercent = hover ? Math.max(6, Math.min(94, hover.x * 100)) : 50;
+  const previewLeftStyle = hover
+    ? trackWidth > 0
+      ? `${clampScrubberTooltipLeft(hover.x, trackWidth, previewWidth)}px`
+      : `${clampedHoverPercent}%`
+    : undefined;
   const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
 
   return (
@@ -111,13 +124,15 @@ export function ComicScrubber({
           <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} aria-hidden="true" />
           <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} aria-hidden="true" />
           {hover && (
-            <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }} aria-hidden="true">
+            <div className="comic-scrubber-preview" style={{ left: previewLeftStyle }} aria-hidden="true">
               <AdaptiveGlassCapsule variant="popover" className="comic-scrubber-preview-card">
-                <div className="comic-scrubber-thumb">
-                  {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
-                </div>
+                {requestThumb && (
+                  <div className="comic-scrubber-thumb">
+                    {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
+                  </div>
+                )}
                 <span className="comic-scrubber-pagenum">
-                  {hover.page + 1} / {pageCount}
+                  {pageLabel ? `${pageLabel} ${hover.page + 1}` : `${hover.page + 1} / ${pageCount}`}
                 </span>
               </AdaptiveGlassCapsule>
             </div>

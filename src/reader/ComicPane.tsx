@@ -556,6 +556,7 @@ export function ComicPane({
           rtl={rtl}
           onSeek={jumpToPage}
           requestThumb={requestThumb}
+          pageLabel={t("page")}
           onFocusCapture={onRevealChrome}
         />
       </ReaderChromePortal>

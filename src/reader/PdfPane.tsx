@@ -8,6 +8,7 @@ import { ErrorState, LoadingState } from "./ReaderState";
 import { useRenderQueue, type RenderQueue } from "./useRenderQueue";
 import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderState } from "./pdfRenderState";
 import { useAdaptivePreload } from "./useAdaptivePreload";
+import { findUniformPageRange, PAGED_GRID_GAP, PAGED_GRID_TOP_PAD } from "./pagedVirtual";
 import * as pdfjs from "pdfjs-dist";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -81,11 +82,15 @@ export function PdfPane({
   } = useAdaptivePreload(preferences.preloadIntensity);
   const renderWindow = preloadProfile.pdfRenderWindow;
   const renderQueue = useRenderQueue(preloadProfile.pdfConcurrency);
-  const visibleStart = Math.max(0, Math.floor(viewport.top / estimatedPageHeight) - renderWindow);
-  const visibleEnd = Math.min(
-    pageCount - 1,
-    Math.ceil((viewport.top + viewport.height) / estimatedPageHeight) + renderWindow
-  );
+  const [visibleStart, visibleEnd] = findUniformPageRange({
+    pageCount,
+    pageHeight: estimatedPageHeight,
+    gap: PAGED_GRID_GAP,
+    topPad: PAGED_GRID_TOP_PAD,
+    viewportTop: viewport.top,
+    viewportHeight: viewport.height,
+    overscan: renderWindow
+  });
 
   const readScrollAnchor = useCallback((): PageScrollAnchor | undefined => {
     const scroller = scrollerRef.current;

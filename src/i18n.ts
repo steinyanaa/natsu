@@ -39,6 +39,12 @@ export type TranslationKey =
   | "secondaryColor"
   | "tertiaryColor"
   | "surfaceColor"
+  | "contrastPreviewBody"
+  | "contrastPreviewMuted"
+  | "contrastPreviewButton"
+  | "contrastStatusPass"
+  | "contrastStatusWarn"
+  | "resetCustomToMode"
   | "language"
   | "motion"
   | "readerMode"
@@ -144,6 +150,7 @@ export type TranslationKey =
   | "retryReader"
   | "returnToLibrary"
   | "pdfPageRenderFailed"
+  | "pdfPageImageOnly"
   | "statsRegionLabel"
   | "chartView"
   | "tableView"
@@ -169,7 +176,37 @@ export type TranslationKey =
   | "monthSep"
   | "monthOct"
   | "monthNov"
-  | "monthDec";
+  | "monthDec"
+  | "close"
+  | "selectionMenu"
+  | "copySelection"
+  | "highlightColors"
+  | "highlightYellow"
+  | "highlightGreen"
+  | "highlightBlue"
+  | "highlightPink"
+  | "addNote"
+  | "lookupDictionary"
+  | "ttsControls"
+  | "ttsPlay"
+  | "ttsPause"
+  | "ttsPreviousSentence"
+  | "ttsNextSentence"
+  | "ttsRate"
+  | "ttsVoice"
+  | "ttsClose"
+  | "readAloud"
+  | "autoScroll"
+  | "pauseAutoScroll"
+  | "readingFocus"
+  | "keyboardShortcuts"
+  | "readerPaperPreset"
+  | "sourceKind"
+  | "removeSource"
+  | "toggleSource"
+  | "commandPaletteResults"
+  | "searchOnlinePlaceholder"
+  | "closeOnlineSearch";
 
 const zh: Record<TranslationKey, string> = {
   appName: "Natsu",
@@ -210,6 +247,12 @@ const zh: Record<TranslationKey, string> = {
   secondaryColor: "Secondary",
   tertiaryColor: "Tertiary",
   surfaceColor: "Surface",
+  contrastPreviewBody: "正文示例",
+  contrastPreviewMuted: "辅助说明",
+  contrastPreviewButton: "主按钮",
+  contrastStatusPass: "AA 对比度正常",
+  contrastStatusWarn: "对比度偏低",
+  resetCustomToMode: "重置为当前模式",
   language: "语言",
   motion: "动效",
   readerMode: "阅读模式",
@@ -315,6 +358,7 @@ const zh: Record<TranslationKey, string> = {
   retryReader: "重试当前书",
   returnToLibrary: "返回书架",
   pdfPageRenderFailed: "这一页暂时无法渲染",
+  pdfPageImageOnly: "此页为图片内容，暂无可选文字",
   statsRegionLabel: "阅读统计",
   chartView: "图表",
   tableView: "表格",
@@ -341,6 +385,36 @@ const zh: Record<TranslationKey, string> = {
   monthOct: "10月",
   monthNov: "11月",
   monthDec: "12月",
+  close: "关闭",
+  selectionMenu: "文本操作",
+  copySelection: "复制选中文本",
+  highlightColors: "高亮颜色",
+  highlightYellow: "黄色高亮",
+  highlightGreen: "绿色高亮",
+  highlightBlue: "蓝色高亮",
+  highlightPink: "粉色高亮",
+  addNote: "添加批注",
+  lookupDictionary: "查词典",
+  ttsControls: "朗读控制",
+  ttsPlay: "开始朗读",
+  ttsPause: "暂停朗读",
+  ttsPreviousSentence: "上一句",
+  ttsNextSentence: "下一句",
+  ttsRate: "朗读语速",
+  ttsVoice: "朗读语音",
+  ttsClose: "关闭朗读",
+  readAloud: "朗读本章",
+  autoScroll: "自动滚动",
+  pauseAutoScroll: "暂停自动滚动",
+  readingFocus: "阅读焦点",
+  keyboardShortcuts: "快捷键",
+  readerPaperPreset: "阅读纸色",
+  sourceKind: "书源类型",
+  removeSource: "移除书源",
+  toggleSource: "启用书源",
+  commandPaletteResults: "匹配的书籍",
+  searchOnlinePlaceholder: "在线搜索书名或作者",
+  closeOnlineSearch: "关闭在线搜索",
 };
 
 const ja: Record<TranslationKey, string> = {
@@ -382,6 +456,12 @@ const ja: Record<TranslationKey, string> = {
   secondaryColor: "Secondary",
   tertiaryColor: "Tertiary",
   surfaceColor: "Surface",
+  contrastPreviewBody: "本文サンプル",
+  contrastPreviewMuted: "補足テキスト",
+  contrastPreviewButton: "メインボタン",
+  contrastStatusPass: "AA コントラスト適合",
+  contrastStatusWarn: "コントラスト不足",
+  resetCustomToMode: "現在のモードにリセット",
   language: "言語",
   motion: "動き",
   readerMode: "読書モード",
@@ -487,6 +567,7 @@ const ja: Record<TranslationKey, string> = {
   retryReader: "この本を再試行",
   returnToLibrary: "本棚に戻る",
   pdfPageRenderFailed: "このページを表示できません",
+  pdfPageImageOnly: "画像のみのページ（選択可能なテキストなし）",
   statsRegionLabel: "読書統計",
   chartView: "グラフ",
   tableView: "表",
@@ -513,6 +594,36 @@ const ja: Record<TranslationKey, string> = {
   monthOct: "10月",
   monthNov: "11月",
   monthDec: "12月",
+  close: "閉じる",
+  selectionMenu: "選択メニュー",
+  copySelection: "選択テキストをコピー",
+  highlightColors: "ハイライト色",
+  highlightYellow: "黄色のハイライト",
+  highlightGreen: "緑色のハイライト",
+  highlightBlue: "青色のハイライト",
+  highlightPink: "ピンクのハイライト",
+  addNote: "メモを追加",
+  lookupDictionary: "辞書で調べる",
+  ttsControls: "読み上げコントロール",
+  ttsPlay: "読み上げを再生",
+  ttsPause: "読み上げを一時停止",
+  ttsPreviousSentence: "前の文",
+  ttsNextSentence: "次の文",
+  ttsRate: "読み上げ速度",
+  ttsVoice: "読み上げ音声",
+  ttsClose: "読み上げを閉じる",
+  readAloud: "この章を読み上げ",
+  autoScroll: "自動スクロール",
+  pauseAutoScroll: "自動スクロールを一時停止",
+  readingFocus: "リーディングフォーカス",
+  keyboardShortcuts: "キーボードショートカット",
+  readerPaperPreset: "紙の色プリセット",
+  sourceKind: "ソース種別",
+  removeSource: "ソースを削除",
+  toggleSource: "ソースを切り替え",
+  commandPaletteResults: "一致する本",
+  searchOnlinePlaceholder: "オンラインでタイトル・著者を検索",
+  closeOnlineSearch: "オンライン検索を閉じる",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -554,6 +665,12 @@ const en: Record<TranslationKey, string> = {
   secondaryColor: "Secondary",
   tertiaryColor: "Tertiary",
   surfaceColor: "Surface",
+  contrastPreviewBody: "Body text sample",
+  contrastPreviewMuted: "Muted caption",
+  contrastPreviewButton: "Primary button",
+  contrastStatusPass: "AA Contrast OK",
+  contrastStatusWarn: "Low contrast",
+  resetCustomToMode: "Reset to mode",
   language: "Language",
   motion: "Motion",
   readerMode: "Reading mode",
@@ -659,6 +776,7 @@ const en: Record<TranslationKey, string> = {
   retryReader: "Retry this book",
   returnToLibrary: "Return to library",
   pdfPageRenderFailed: "This page could not be rendered",
+  pdfPageImageOnly: "Image-only page without selectable text",
   statsRegionLabel: "Reading statistics",
   chartView: "Chart",
   tableView: "Table",
@@ -685,6 +803,36 @@ const en: Record<TranslationKey, string> = {
   monthOct: "Oct",
   monthNov: "Nov",
   monthDec: "Dec",
+  close: "Close",
+  selectionMenu: "Selection actions",
+  copySelection: "Copy selected text",
+  highlightColors: "Highlight colors",
+  highlightYellow: "Yellow highlight",
+  highlightGreen: "Green highlight",
+  highlightBlue: "Blue highlight",
+  highlightPink: "Pink highlight",
+  addNote: "Add note",
+  lookupDictionary: "Look up in dictionary",
+  ttsControls: "Read aloud controls",
+  ttsPlay: "Play read aloud",
+  ttsPause: "Pause read aloud",
+  ttsPreviousSentence: "Previous sentence",
+  ttsNextSentence: "Next sentence",
+  ttsRate: "Speech rate",
+  ttsVoice: "Speech voice",
+  ttsClose: "Close read aloud",
+  readAloud: "Read chapter aloud",
+  autoScroll: "Auto scroll",
+  pauseAutoScroll: "Pause auto scroll",
+  readingFocus: "Reading focus",
+  keyboardShortcuts: "Keyboard shortcuts",
+  readerPaperPreset: "Paper color preset",
+  sourceKind: "Source type",
+  removeSource: "Remove source",
+  toggleSource: "Toggle source",
+  commandPaletteResults: "Matching books",
+  searchOnlinePlaceholder: "Search title or author online",
+  closeOnlineSearch: "Close online search",
 };
 
 const dictionaries = {

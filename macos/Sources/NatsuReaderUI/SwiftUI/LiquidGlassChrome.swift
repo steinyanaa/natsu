@@ -165,6 +165,7 @@ public struct ReaderLiquidGlassToolbar: View {
     public let isMangaEpub: Bool
     @Binding public var preferences: ReaderPreferences
     @Binding public var pdfManualScale: Double
+    @Binding public var comicManualScale: Double
     @Binding public var showToc: Bool
     public let progressLabel: String
 
@@ -174,6 +175,7 @@ public struct ReaderLiquidGlassToolbar: View {
         isMangaEpub: Bool,
         preferences: Binding<ReaderPreferences>,
         pdfManualScale: Binding<Double>,
+        comicManualScale: Binding<Double> = .constant(1.0),
         showToc: Binding<Bool>,
         progressLabel: String
     ) {
@@ -182,13 +184,14 @@ public struct ReaderLiquidGlassToolbar: View {
         self.isMangaEpub = isMangaEpub
         self._preferences = preferences
         self._pdfManualScale = pdfManualScale
+        self._comicManualScale = comicManualScale
         self._showToc = showToc
         self.progressLabel = progressLabel
     }
 
     public var body: some View {
         HStack(spacing: 12) {
-            if format != .pdf {
+            if format != .pdf && format.category != .comic {
                 Button {
                     showToc.toggle()
                 } label: {
@@ -204,7 +207,9 @@ public struct ReaderLiquidGlassToolbar: View {
 
             Spacer()
 
-            if format == .pdf {
+            if format.category == .comic {
+                comicControls
+            } else if format == .pdf {
                 pdfControls
             } else if isMangaEpub {
                 mangaEpubControls
@@ -268,6 +273,73 @@ public struct ReaderLiquidGlassToolbar: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 90)
+        }
+    }
+
+    private var comicControls: some View {
+        HStack(spacing: 10) {
+            Picker("Layout", selection: $preferences.comicLayout) {
+                Text("Single").tag(ComicLayout.single)
+                Text("Double").tag(ComicLayout.double)
+                Text("Webtoon").tag(ComicLayout.webtoon)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 185)
+
+            Picker("Fit", selection: $preferences.comicFit) {
+                Text("Width").tag(ComicFitMode.width)
+                Text("Height").tag(ComicFitMode.height)
+                Text("Page").tag(ComicFitMode.page)
+                Text("100%").tag(ComicFitMode.original)
+                Text("Manual").tag(ComicFitMode.manual)
+            }
+            .pickerStyle(.menu)
+            .frame(width: 90)
+
+            if preferences.comicFit == .manual {
+                Button {
+                    comicManualScale = ComicLayoutSolver.clampManualScale(comicManualScale - 0.1)
+                } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+
+                Text("\(Int(round(comicManualScale * 100)))%")
+                    .font(.caption.monospacedDigit())
+
+                Button {
+                    comicManualScale = ComicLayoutSolver.clampManualScale(comicManualScale + 0.1)
+                } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+            }
+
+            Picker("Dir", selection: $preferences.readingDirection) {
+                Text("LTR").tag(ReadingDirection.ltr)
+                Text("RTL").tag(ReadingDirection.rtl)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 86)
+
+            Picker("Night", selection: $preferences.comicNightFilter) {
+                Text("Off").tag(ComicNightFilter.off)
+                Text("Sepia").tag(ComicNightFilter.sepia)
+                Text("Dim").tag(ComicNightFilter.dim)
+                Text("Invert").tag(ComicNightFilter.invert)
+            }
+            .pickerStyle(.menu)
+            .frame(width: 86)
+
+            if preferences.comicLayout == .double {
+                Toggle("Cover Solo", isOn: $preferences.comicCoverSolo)
+                    .toggleStyle(.checkbox)
+            }
+
+            if preferences.comicLayout != .webtoon && preferences.comicFit != .manual {
+                Toggle("Snap", isOn: $preferences.mangaSnapToPage)
+                    .toggleStyle(.checkbox)
+            }
         }
     }
 

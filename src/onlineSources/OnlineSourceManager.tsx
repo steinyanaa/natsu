@@ -1,11 +1,17 @@
 import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 import { useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
+import { IconButton } from "../components/IconButton";
+import { SwitchButton } from "../components/SwitchButton";
+import type { createTranslator } from "../i18n";
+import { ChoiceList } from "../settings/SettingsControls";
 import { ZLibraryManager } from "./ZLibraryManager";
 import type { OnlineSource, OnlineSourceKind, OnlineSourceTestReport } from "../types";
 
 export function OnlineSourceManager({
   sources,
+  t,
   draftName,
   draftValue,
   draftKind,
@@ -17,6 +23,7 @@ export function OnlineSourceManager({
   onSourceAdd,
   sourcePackDraft,
   sourcePackMessage,
+  sourcePackIsError,
   onSourcePackDraftChange,
   onSourcePackImport,
   testQuery,
@@ -26,6 +33,7 @@ export function OnlineSourceManager({
   onSourceTest
 }: {
   sources: OnlineSource[];
+  t?: ReturnType<typeof createTranslator>;
   draftName: string;
   draftValue: string;
   draftKind: OnlineSourceKind;
@@ -37,6 +45,7 @@ export function OnlineSourceManager({
   onSourceAdd: () => void;
   sourcePackDraft: string;
   sourcePackMessage: string;
+  sourcePackIsError?: boolean;
   onSourcePackDraftChange: (value: string) => void;
   onSourcePackImport: () => void;
   testQuery: string;
@@ -67,6 +76,8 @@ export function OnlineSourceManager({
     }
   };
 
+  const isPackError = sourcePackIsError ?? (Boolean(sourcePackMessage) && !sourcePackMessage.startsWith("已导入"));
+
   return (
     <section className="setting-group">
       <h3>Online Sources</h3>
@@ -80,21 +91,33 @@ export function OnlineSourceManager({
             <span>测试关键词</span>
             <input value={testQuery} placeholder="输入关键词" onChange={(event) => onTestQueryChange(event.target.value)} />
           </label>
-          {testReport ? <OnlineSourceTestView report={testReport} /> : (
+          <LiveStatus as="div" variant="status" className="source-test-report ok">
+            {testReport?.ok ? <OnlineSourceTestView report={testReport} /> : null}
+          </LiveStatus>
+          <LiveStatus as="div" variant="alert" className="source-test-report fail">
+            {testReport && !testReport.ok ? <OnlineSourceTestView report={testReport} /> : null}
+          </LiveStatus>
+          {!testReport ? (
             <p className="source-card-note">点击某个书源卡片里的“测试”按钮，查看 item、详情链接、下载链接和失败原因。</p>
-          )}
+          ) : null}
         </article>
-        {sources.map((source) => (
+        {sources.map((source) => {
+          const sourceDisplayName =
+            source.kind === "gutenberg" ? "Project Gutenberg" : source.name || "Custom Source";
+          const removeSourceLabel = t ? `${t("removeSource")}: ${sourceDisplayName}` : `Remove source: ${sourceDisplayName}`;
+          const toggleSourceFallback = t ? t("toggleSource") : "Toggle source";
+          return (
           <React.Fragment key={source.id}>
             <article className="online-source-card">
             <div className="online-source-card-head">
-              <strong>{source.kind === "gutenberg" ? "Project Gutenberg" : source.name || "Custom Source"}</strong>
+              <strong>{sourceDisplayName}</strong>
               <div className="online-source-card-actions">
                 <span className="online-source-kind">{source.kind}</span>
                 {isZlibSource(source) ? (
                   <button
                     className="soft-button pressable compact-action"
                     type="button"
+                    aria-expanded={managingZlibSourceId === source.id}
                     onClick={() => setManagingZlibSourceId(
                       managingZlibSourceId === source.id ? null : source.id
                     )}
@@ -110,17 +133,21 @@ export function OnlineSourceManager({
                 >
                   {testingSourceId === source.id ? "测试中" : "测试"}
                 </button>
-                <button
-                  className={`toggle-switch ${source.enabled ? "checked" : ""}`}
-                  type="button"
-                  onClick={() => onSourceChange(source.id, { enabled: !source.enabled })}
-                >
-                  <i className="toggle-thumb" />
-                </button>
+                <SwitchButton
+                  label={sourceDisplayName}
+                  fallbackLabel={toggleSourceFallback}
+                  checked={source.enabled}
+                  onChange={(enabled) => onSourceChange(source.id, { enabled })}
+                />
                 {source.kind !== "gutenberg" ? (
-                  <button className="icon-button pressable mini-icon" type="button" onClick={() => onSourceRemove(source.id)} title="Remove source">
+                  <IconButton
+                    className="icon-button pressable mini-icon"
+                    onClick={() => onSourceRemove(source.id)}
+                    label={removeSourceLabel}
+                    title={t ? t("removeSource") : "Remove source"}
+                  >
                     <Trash2 size={14} />
-                  </button>
+                  </IconButton>
                 ) : null}
               </div>
             </div>
@@ -172,42 +199,25 @@ export function OnlineSourceManager({
               />
             ) : null}
           </React.Fragment>
-        ))}
+          );
+        })}
 
         <article className="online-source-card draft">
           <div className="online-source-card-head">
             <strong>Add source</strong>
             <div className="online-source-card-actions">
-              <div className="choice-list source-kind-list">
-                <button
-                  className={draftKind === "url" ? "active" : ""}
-                  type="button"
-                  onClick={() => onDraftKindChange("url")}
-                >
-                  URL
-                </button>
-                <button
-                  className={draftKind === "json" ? "active" : ""}
-                  type="button"
-                  onClick={() => onDraftKindChange("json")}
-                >
-                  JSON
-                </button>
-                <button
-                  className={draftKind === "html" ? "active" : ""}
-                  type="button"
-                  onClick={() => onDraftKindChange("html")}
-                >
-                  HTML
-                </button>
-                <button
-                  className={draftKind === "rss" ? "active" : ""}
-                  type="button"
-                  onClick={() => onDraftKindChange("rss")}
-                >
-                  RSS · Atom
-                </button>
-              </div>
+              <ChoiceList
+                className="source-kind-list"
+                ariaLabel={t ? t("sourceKind") : "Source type"}
+                value={draftKind}
+                options={[
+                  ["url", "URL"],
+                  ["json", "JSON"],
+                  ["html", "HTML"],
+                  ["rss", "RSS · Atom"]
+                ]}
+                onChange={(kind) => onDraftKindChange(kind as OnlineSourceKind)}
+              />
             </div>
           </div>
           <label className="text-setting compact-text-setting">
@@ -271,7 +281,12 @@ export function OnlineSourceManager({
             <Plus size={15} />
             <span>导入书源</span>
           </button>
-          {sourcePackMessage ? <p className="source-pack-message">{sourcePackMessage}</p> : null}
+          <LiveStatus as="p" variant="status" className="source-pack-message">
+            {sourcePackMessage && !isPackError ? sourcePackMessage : null}
+          </LiveStatus>
+          <LiveStatus as="p" variant="alert" className="source-pack-message">
+            {sourcePackMessage && isPackError ? sourcePackMessage : null}
+          </LiveStatus>
         </article>
       </div>
     </section>
@@ -280,7 +295,7 @@ export function OnlineSourceManager({
 
 function OnlineSourceTestView({ report }: { report: OnlineSourceTestReport }) {
   return (
-    <div className={`source-test-report ${report.ok ? "ok" : "fail"}`}>
+    <>
       <div className="source-test-summary">
         <strong>{report.ok ? "可用" : "需要调整"}</strong>
         <span>{report.message}</span>
@@ -325,6 +340,6 @@ function OnlineSourceTestView({ report }: { report: OnlineSourceTestReport }) {
           ))}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

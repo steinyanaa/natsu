@@ -19,6 +19,10 @@ import {
   queueProgressUpdate
 } from "../../services/library.js";
 import {
+  clearPendingProgress,
+  flushProgressUpdates
+} from "../../services/progressBuffer.js";
+import {
   appendSession,
   getAllSessions
 } from "../../services/sessions.js";
@@ -156,8 +160,10 @@ export function registerLibraryHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryRemoveBook, async (_event, id: string) => {
-    const books = getStore().get("books", []);
-    const book = books.find((item) => item.id === id);
+    clearPendingProgress(id);
+    const book = getStore()
+      .get("books", [])
+      .find((item) => item.id === id);
 
     if (book) {
       try {
@@ -171,31 +177,39 @@ export function registerLibraryHandlers(): void {
       await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
     }
 
-    getStore().set(
-      "books",
-      books.filter((item) => item.id !== id)
-    );
+    clearPendingProgress(id);
+    const latestBooks = getStore().get("books", []);
+    const nextBooks = latestBooks.filter((item) => item.id !== id);
+    getStore().set("books", nextBooks);
 
-    return booksToClient(getStore().get("books", []));
+    return booksToClient(nextBooks);
   });
 
   // 批量删除
   ipcMain.handle(IPC_CHANNELS.libraryRemoveBooks, async (_event, ids: string[]) => {
     const idSet = new Set<string>(ids);
-    const books = getStore().get("books", []);
-    for (const book of books) {
-      if (idSet.has(book.id)) {
-        try {
-          await fs.rm(book.filePath);
-        } catch {
-          await recordOrphan(book.filePath);
-        }
-        // Cover deletion failing is non-fatal — ignore.
-        await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
-      }
+    for (const id of idSet) {
+      clearPendingProgress(id);
     }
-    getStore().set("books", books.filter((b) => !idSet.has(b.id)));
-    return booksToClient(getStore().get("books", []));
+    const targets = getStore()
+      .get("books", [])
+      .filter((book) => idSet.has(book.id));
+    for (const book of targets) {
+      try {
+        await fs.rm(book.filePath);
+      } catch {
+        await recordOrphan(book.filePath);
+      }
+      // Cover deletion failing is non-fatal — ignore.
+      await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
+    }
+    for (const id of idSet) {
+      clearPendingProgress(id);
+    }
+    const latestBooks = getStore().get("books", []);
+    const nextBooks = latestBooks.filter((b) => !idSet.has(b.id));
+    getStore().set("books", nextBooks);
+    return booksToClient(nextBooks);
   });
 
   // 拖放导入（路径列表直接导入）
@@ -235,6 +249,7 @@ export function registerLibraryHandlers(): void {
       filters: [{ name: "JSON", extensions: ["json"] }]
     });
     if (result.canceled || !result.filePath) return false;
+    flushProgressUpdates();
     const payload = buildBackupPayload();
     await fs.writeFile(result.filePath, JSON.stringify(payload, null, 2), "utf-8");
     return true;
@@ -361,6 +376,8 @@ export function registerLibraryHandlers(): void {
     } catch {
       return false;
     }
+    if (!parsed || !Array.isArray(parsed.books)) return false;
+    flushProgressUpdates();
     return importBackupPayload(parsed);
   });
 }

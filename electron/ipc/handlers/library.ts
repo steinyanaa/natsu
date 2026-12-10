@@ -6,6 +6,7 @@ import { supportedExtensions } from "../../services/bookFormats.js";
 import {
   getStore,
   bookToClient,
+  booksToClient,
   updateBook,
   defaultPreferences,
   migratePreferences,
@@ -18,9 +19,8 @@ import {
 import {
   appendSession,
   getAllSessions,
-  getSessions,
   mergeSessions,
-  setSessions
+  setAllSessions
 } from "../../services/sessions.js";
 import { recordOrphan } from "../../services/orphans.js";
 import type {
@@ -36,7 +36,7 @@ import type {
 
 export function registerLibraryHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.libraryListBooks, () => {
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryImportBooks, async () => {
@@ -176,7 +176,7 @@ export function registerLibraryHandlers(): void {
       books.filter((item) => item.id !== id)
     );
 
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   // 批量删除
@@ -195,7 +195,7 @@ export function registerLibraryHandlers(): void {
       }
     }
     getStore().set("books", books.filter((b) => !idSet.has(b.id)));
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   // 拖放导入（路径列表直接导入）
@@ -235,12 +235,13 @@ export function registerLibraryHandlers(): void {
       filters: [{ name: "JSON", extensions: ["json"] }]
     });
     if (result.canceled || !result.filePath) return false;
+    const sessionsByBook = getAllSessions();
     const books = getStore().get("books", []).map((b) => {
       const { filePath: _fp, ...rest } = b;
       // Sessions live in the dedicated store now; re-attach them on export so
       // the backup file keeps its existing { books: [{ readingSessions }] }
       // shape and stays importable by older/this version alike.
-      return { ...rest, readingSessions: getSessions(b.id) };
+      return { ...rest, readingSessions: sessionsByBook.get(b.id) ?? [] };
     });
     const preferences = getStore().get("preferences");
     await fs.writeFile(result.filePath, JSON.stringify({ version: 1, books, preferences }, null, 2), "utf-8");
@@ -371,6 +372,8 @@ export function registerLibraryHandlers(): void {
     if (!parsed || !Array.isArray(parsed.books)) return false;
     const existing = getStore().get("books", []);
     const existingByHash = new Map(existing.map((b) => [b.hash, b]));
+    let sessionsByBook: Map<string, ReadingSession[]> | undefined;
+    let sessionsDirty = false;
     for (const imported of parsed.books) {
       if (!imported.hash || !imported.id) continue;
       const match = existingByHash.get(imported.hash);
@@ -386,10 +389,18 @@ export function registerLibraryHandlers(): void {
 
         // 阅读 sessions 路由到独立的 sessions store（合并 + 去重 + 截断）。
         if (imported.readingSessions && imported.readingSessions.length) {
-          const next = mergeSessions(getSessions(match.id), imported.readingSessions);
-          setSessions(match.id, next);
+          sessionsByBook ??= getAllSessions();
+          const current = sessionsByBook.get(match.id) ?? [];
+          const next = mergeSessions(current, imported.readingSessions);
+          if (next.length !== current.length || next.some((s, i) => s !== current[i])) {
+            sessionsByBook.set(match.id, next);
+            sessionsDirty = true;
+          }
         }
       }
+    }
+    if (sessionsDirty && sessionsByBook) {
+      setAllSessions(sessionsByBook);
     }
     getStore().set("books", [...existingByHash.values()]);
     if (parsed.preferences) {

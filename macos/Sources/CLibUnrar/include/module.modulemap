@@ -1,0 +1,4 @@
+module CLibUnrar {
+    header "unrar.h"
+    export *
+}

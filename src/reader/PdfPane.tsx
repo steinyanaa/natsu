@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createTranslator } from "../i18n";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import type { JumpRequest } from "./types";
@@ -7,7 +7,15 @@ import { nowProgress } from "./utils";
 import { ErrorState, LoadingState } from "./ReaderState";
 import { useRenderQueue, type RenderQueue } from "./useRenderQueue";
 import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderState } from "./pdfRenderState";
+import { getPdfCanvasA11yProps, hasSelectablePdfText } from "./pdfTextLayer";
 import { useAdaptivePreload } from "./useAdaptivePreload";
+import {
+  anchorSpread,
+  cumulativeOffsets,
+  findSpreadRange,
+  PAGED_GRID_GAP,
+  PAGED_GRID_TOP_PAD
+} from "./pagedVirtual";
 import * as pdfjs from "pdfjs-dist";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -21,10 +29,8 @@ interface PageScrollAnchor {
   percent: number;
 }
 
-interface PdfViewport {
-  width: number;
-  height: number;
-}
+type PdfViewport = ConstructorParameters<typeof pdfjs.TextLayer>[0]["viewport"];
+type PdfTextContent = Exclude<ConstructorParameters<typeof pdfjs.TextLayer>[0]["textContentSource"], ReadableStream>;
 
 interface PdfRenderTask {
   promise: Promise<unknown>;
@@ -34,6 +40,7 @@ interface PdfRenderTask {
 interface PdfPageProxy {
   getViewport: (options: { scale: number }) => PdfViewport;
   render: (options: { canvasContext: CanvasRenderingContext2D; canvas: HTMLCanvasElement; viewport: PdfViewport }) => PdfRenderTask;
+  getTextContent: () => Promise<PdfTextContent>;
 }
 
 interface PdfDocumentProxy {
@@ -69,7 +76,14 @@ export function PdfPane({
   const [error, setError] = useState("");
   const [viewport, setViewport] = useState({ top: 0, height: 900 });
   const [loadingLabel, setLoadingLabel] = useState(t("loading"));
+  const [measureTick, setMeasureTick] = useState(0);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const heightsRef = useRef<number[]>([]);
+  const topPadRef = useRef<number>(PAGED_GRID_TOP_PAD);
+  const figureRefs = useRef<Map<number, HTMLElement>>(new Map());
+  const figureIndexMapRef = useRef<WeakMap<Element, number>>(new WeakMap());
+  const pageResizeObserverRef = useRef<ResizeObserver | null>(null);
+  const measureRafRef = useRef<number | undefined>(undefined);
   const progressRafRef = useRef<number | undefined>(undefined);
   const stableScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
   const resizeScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
@@ -81,10 +95,83 @@ export function PdfPane({
   } = useAdaptivePreload(preferences.preloadIntensity);
   const renderWindow = preloadProfile.pdfRenderWindow;
   const renderQueue = useRenderQueue(preloadProfile.pdfConcurrency);
-  const visibleStart = Math.max(0, Math.floor(viewport.top / estimatedPageHeight) - renderWindow);
-  const visibleEnd = Math.min(
-    pageCount - 1,
-    Math.ceil((viewport.top + viewport.height) / estimatedPageHeight) + renderWindow
+  useEffect(() => {
+    heightsRef.current = [];
+    topPadRef.current = PAGED_GRID_TOP_PAD;
+    setMeasureTick((tick) => tick + 1);
+  }, [book.fileUrl, fit, scale]);
+
+  const offsets = useMemo(() => {
+    const heights = Array.from({ length: pageCount }, (_, i) => heightsRef.current[i] ?? estimatedPageHeight);
+    return cumulativeOffsets(heights, PAGED_GRID_GAP);
+    // measureTick participates so freshly measured heights recompute offsets.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageCount, estimatedPageHeight, measureTick]);
+
+  const topPad = topPadRef.current;
+  const [visibleStart, visibleEnd] = findSpreadRange(
+    offsets,
+    viewport.top - topPad,
+    viewport.top + viewport.height - topPad,
+    renderWindow
+  );
+
+  const measurePage = useCallback((pageIndex: number) => {
+    const el = figureRefs.current.get(pageIndex);
+    if (!el) return;
+    if (pageIndex === 0) {
+      topPadRef.current = el.offsetTop;
+    }
+    const height = el.offsetHeight;
+    const prev = heightsRef.current[pageIndex];
+    if (prev === undefined || Math.abs(prev - height) > 1) {
+      heightsRef.current[pageIndex] = height;
+      if (measureRafRef.current === undefined) {
+        measureRafRef.current = window.requestAnimationFrame(() => {
+          measureRafRef.current = undefined;
+          setMeasureTick((tick) => tick + 1);
+        });
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const idx = figureIndexMapRef.current.get(entry.target);
+        if (idx !== undefined) {
+          measurePage(idx);
+        }
+      }
+    });
+    pageResizeObserverRef.current = observer;
+    for (const el of figureRefs.current.values()) {
+      observer.observe(el);
+    }
+    return () => {
+      observer.disconnect();
+      pageResizeObserverRef.current = null;
+    };
+  }, [measurePage]);
+
+  const registerPageFigure = useCallback(
+    (pageIndex: number, el: HTMLElement | null) => {
+      const prev = figureRefs.current.get(pageIndex);
+      if (prev && prev !== el) {
+        pageResizeObserverRef.current?.unobserve(prev);
+        figureRefs.current.delete(pageIndex);
+      }
+      if (el) {
+        figureRefs.current.set(pageIndex, el);
+        figureIndexMapRef.current.set(el, pageIndex);
+        pageResizeObserverRef.current?.observe(el);
+        measurePage(pageIndex);
+      }
+    },
+    [measurePage]
   );
 
   const readScrollAnchor = useCallback((): PageScrollAnchor | undefined => {
@@ -95,37 +182,38 @@ export function PdfPane({
 
     const max = scroller.scrollHeight - scroller.clientHeight;
     const current = scroller.scrollTop;
-    const scrollerRect = scroller.getBoundingClientRect();
-    const visiblePage = [...scroller.querySelectorAll<HTMLElement>(".pdf-page")]
-      .map((page, index) => ({
-        page,
-        index,
-        distance: Math.abs(page.getBoundingClientRect().top - scrollerRect.top)
-      }))
-      .sort((a, b) => a.distance - b.distance)[0];
-
-    return {
-      pageIndex: visiblePage?.index,
-      pageOffset: visiblePage ? Math.max(0, current - visiblePage.page.offsetTop) : undefined,
-      percent: max <= 0 ? 0 : current / max
-    };
-  }, []);
-
-  const restoreScrollAnchor = useCallback((anchor?: PageScrollAnchor) => {
-    const scroller = scrollerRef.current;
-    if (!scroller || !anchor) {
-      return false;
+    if (pageCount <= 0) {
+      return {
+        pageIndex: undefined,
+        pageOffset: undefined,
+        percent: max <= 0 ? 0 : current / max
+      };
     }
 
-    const page =
-      anchor.pageIndex !== undefined
-        ? scroller.querySelectorAll<HTMLElement>(".pdf-page")[anchor.pageIndex]
-        : undefined;
-    scroller.scrollTop = page
-      ? page.offsetTop + (anchor.pageOffset ?? 0)
-      : anchor.percent * (scroller.scrollHeight - scroller.clientHeight);
-    return true;
-  }, []);
+    const pageIndex = anchorSpread(offsets, current - topPadRef.current);
+    return {
+      pageIndex,
+      pageOffset: Math.max(0, current - topPadRef.current - offsets[pageIndex]),
+      percent: max <= 0 ? 0 : current / max
+    };
+  }, [offsets, pageCount]);
+
+  const restoreScrollAnchor = useCallback(
+    (anchor?: PageScrollAnchor) => {
+      const scroller = scrollerRef.current;
+      if (!scroller || !anchor) {
+        return false;
+      }
+
+      if (anchor.pageIndex !== undefined && anchor.pageIndex >= 0 && anchor.pageIndex < pageCount) {
+        scroller.scrollTop = topPadRef.current + offsets[anchor.pageIndex] + (anchor.pageOffset ?? 0);
+      } else {
+        scroller.scrollTop = anchor.percent * (scroller.scrollHeight - scroller.clientHeight);
+      }
+      return true;
+    },
+    [offsets, pageCount]
+  );
 
   useEffect(() => {
     if (!pdf || fit === "manual" || fit === "original") {
@@ -141,8 +229,8 @@ export function PdfPane({
         const scroller = scrollerRef.current;
         const containerW = scroller?.clientWidth ?? viewport.height; // viewport.height isn't right; fall back
         const containerH = scroller?.clientHeight ?? 900;
-        const padW = 36;
-        const padH = 28;
+        const padW = 56;
+        const padH = 124;
         const availableW = Math.max(120, containerW - padW);
         const availableH = Math.max(120, containerH - padH);
         let next = autoScale;
@@ -310,6 +398,9 @@ export function PdfPane({
       if (progressRafRef.current !== undefined) {
         window.cancelAnimationFrame(progressRafRef.current);
       }
+      if (measureRafRef.current !== undefined) {
+        window.cancelAnimationFrame(measureRafRef.current);
+      }
     };
   }, []);
 
@@ -351,15 +442,21 @@ export function PdfPane({
               key={index + 1}
               pdf={pdf}
               pageNumber={index + 1}
+              pageLabel={`${t("page")} ${index + 1}`}
               scale={scale}
               renderQueue={renderQueue}
               errorLabel={t("pdfPageRenderFailed")}
+              imageOnlyLabel={t("pdfPageImageOnly")}
+              figureRef={(el) => registerPageFigure(index, el)}
+              onRendered={() => measurePage(index)}
             />
           ) : (
             <figure
               key={index + 1}
               className="pdf-page virtual-page-placeholder"
-              style={{ height: estimatedPageHeight }}
+              style={{
+                height: heightsRef.current[index] ?? estimatedPageHeight
+              }}
               aria-label={`${t("page")} ${index + 1}`}
             >
               <figcaption>{index + 1}</figcaption>
@@ -374,25 +471,41 @@ export function PdfPane({
 function PdfPage({
   pdf,
   pageNumber,
+  pageLabel,
   scale,
   renderQueue,
-  errorLabel
+  errorLabel,
+  imageOnlyLabel,
+  figureRef,
+  onRendered
 }: {
   pdf: PdfDocumentProxy;
   pageNumber: number;
+  pageLabel: string;
   scale: number;
   renderQueue: RenderQueue;
   errorLabel: string;
+  imageOnlyLabel: string;
+  figureRef?: (el: HTMLElement | null) => void;
+  onRendered?: () => void;
 }) {
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textLayerRef = useRef<HTMLDivElement | null>(null);
   const renderVersionRef = useRef(0);
+  const onRenderedRef = useRef(onRendered);
+  onRenderedRef.current = onRendered;
   const [renderState, setRenderState] = useState<PdfPageRenderState>({ status: "idle" });
+  const [hasText, setHasText] = useState(false);
 
   useEffect(() => {
     const version = renderVersionRef.current + 1;
     renderVersionRef.current = version;
     setRenderState({ status: "rendering" });
+    setHasText(false);
+    textLayerRef.current?.replaceChildren();
     let renderTask: PdfRenderTask | undefined;
+    let textLayerTask: pdfjs.TextLayer | undefined;
 
     const queuedTask = renderQueue.enqueue(async (signal) => {
       try {
@@ -402,9 +515,16 @@ function PdfPage({
         const viewport = page.getViewport({ scale });
         const ratio = window.devicePixelRatio || 1;
         const canvas = canvasRef.current;
+        const surface = surfaceRef.current;
         const context = canvas.getContext("2d");
 
         if (!context || signal.aborted || renderVersionRef.current !== version) return;
+
+        if (surface) {
+          surface.style.setProperty("--total-scale-factor", String(viewport.scale));
+          surface.style.width = `${viewport.width}px`;
+          surface.style.height = `${viewport.height}px`;
+        }
 
         canvas.width = Math.floor(viewport.width * ratio);
         canvas.height = Math.floor(viewport.height * ratio);
@@ -422,11 +542,47 @@ function PdfPage({
         }
 
         setRenderState({ status: "ready" });
+        onRenderedRef.current?.();
+
+        try {
+          const textContent = await page.getTextContent();
+          if (signal.aborted || renderVersionRef.current !== version || !textLayerRef.current) {
+            return;
+          }
+
+          const pageHasText = hasSelectablePdfText(textContent.items);
+          textLayerRef.current.replaceChildren();
+
+          if (pageHasText) {
+            textLayerTask = new pdfjs.TextLayer({
+              textContentSource: textContent,
+              container: textLayerRef.current,
+              viewport
+            });
+            await textLayerTask.render();
+
+            if (signal.aborted || renderVersionRef.current !== version) {
+              textLayerTask.cancel();
+              textLayerRef.current?.replaceChildren();
+              return;
+            }
+          }
+
+          setHasText(pageHasText);
+        } catch (textError) {
+          if (signal.aborted || renderVersionRef.current !== version || isPdfRenderCancellation(textError)) {
+            return;
+          }
+          textLayerRef.current?.replaceChildren();
+          setHasText(false);
+        }
       } catch (error) {
         if (signal.aborted || renderVersionRef.current !== version || isPdfRenderCancellation(error)) {
           return;
         }
 
+        textLayerRef.current?.replaceChildren();
+        setHasText(false);
         setRenderState((current) => nextPdfPageRenderState(current, error));
       }
     });
@@ -437,12 +593,27 @@ function PdfPage({
       renderVersionRef.current += 1;
       queuedTask.cancel();
       renderTask?.cancel();
+      textLayerTask?.cancel();
     };
   }, [pageNumber, pdf, renderQueue, scale]);
 
+  const canvasA11yProps = getPdfCanvasA11yProps({
+    hasText,
+    pageLabel,
+    imageOnlyLabel,
+    renderStatus: renderState.status
+  });
+
   return (
-    <figure className={`pdf-page${renderState.status === "error" ? " pdf-page-failed" : ""}`}>
-      <canvas ref={canvasRef} />
+    <figure
+      ref={figureRef}
+      className={`pdf-page${renderState.status === "error" ? " pdf-page-failed" : ""}`}
+      aria-label={pageLabel}
+    >
+      <div ref={surfaceRef} className="pdf-page-surface">
+        <canvas ref={canvasRef} {...canvasA11yProps} />
+        <div ref={textLayerRef} className="textLayer" />
+      </div>
       {renderState.status === "error" ? (
         <div className="pdf-page-error" role="note">
           <strong>{errorLabel}</strong>

@@ -11,12 +11,14 @@ export function SegmentedControl({
   options,
   ariaLabel,
   ariaLabelledBy,
+  className,
   onChange
 }: {
   value: string;
   options: [string, string][];
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  className?: string;
   onChange: (value: string) => void;
 }) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -41,7 +43,7 @@ export function SegmentedControl({
 
   return (
     <div
-      className="segmented-control"
+      className={className ? `segmented-control ${className}` : "segmented-control"}
       role="radiogroup"
       aria-labelledby={ariaLabelledBy}
       aria-label={ariaLabelledBy ? undefined : segmentedControlLabel(ariaLabel)}

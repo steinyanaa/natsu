@@ -12,7 +12,8 @@ export function ComicScrubber({
   currentPage,
   rtl,
   onSeek,
-  requestThumb
+  requestThumb,
+  onFocusCapture
 }: {
   /** Total pages. */
   pageCount: number;
@@ -21,6 +22,7 @@ export function ComicScrubber({
   rtl: boolean;
   onSeek: (pageIndex: number) => void;
   requestThumb: (index: number) => string | undefined;
+  onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; page: number } | undefined>();
@@ -83,7 +85,7 @@ export function ComicScrubber({
   const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
 
   return (
-    <div className="comic-scrubber">
+    <div className="comic-scrubber" onFocusCapture={onFocusCapture}>
       <div
         ref={trackRef}
         className="comic-scrubber-track"

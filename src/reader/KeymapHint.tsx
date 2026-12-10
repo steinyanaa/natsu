@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { X } from "lucide-react";
+import { ModalDialog } from "../components/ModalDialog";
 
 interface KeymapEntry {
   keys: string;
@@ -28,40 +30,48 @@ export function KeymapHint({
   singleKeyShortcuts?: boolean;
   onToggleSingleKeyShortcuts?: (enabled: boolean) => void;
 }) {
+  const titleId = useId();
+
   return (
-    <div className="keymap-hint" role="dialog" aria-label="快捷键">
-      <div className="keymap-hint-header">
-        <span>快捷键</span>
-        <button type="button" className="icon-button pressable" onClick={onClose} aria-label="关闭">
-          <X size={16} />
-        </button>
-      </div>
-      {onToggleSingleKeyShortcuts && (
-        <div className="keymap-hint-toggle">
-          <span>单键快捷键</span>
-          <button
-            type="button"
-            className={`toggle-switch ${singleKeyShortcuts ? "checked" : ""}`}
-            role="switch"
-            aria-checked={singleKeyShortcuts}
-            aria-label={`单键快捷键：${singleKeyShortcuts ? "已开启" : "已关闭"}`}
-            onClick={() => onToggleSingleKeyShortcuts(!singleKeyShortcuts)}
-          >
-            <i className="toggle-thumb" />
+    <ModalDialog
+      dialogClassName="keymap-hint-dialog"
+      ariaLabelledBy={titleId}
+      onClose={onClose}
+    >
+      <div className="keymap-hint">
+        <div className="keymap-hint-header">
+          <span id={titleId}>快捷键</span>
+          <button type="button" className="icon-button pressable" onClick={onClose} aria-label="关闭">
+            <X size={16} />
           </button>
         </div>
-      )}
-      <ul className="keymap-hint-list">
-        {ENTRIES.map((entry) => (
-          <li
-            key={entry.keys}
-            className={entry.singleKey && !singleKeyShortcuts ? "keymap-disabled" : undefined}
-          >
-            <kbd>{entry.keys}</kbd>
-            <span>{entry.description}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+        {onToggleSingleKeyShortcuts && (
+          <div className="keymap-hint-toggle">
+            <span>单键快捷键</span>
+            <button
+              type="button"
+              className={`toggle-switch ${singleKeyShortcuts ? "checked" : ""}`}
+              role="switch"
+              aria-checked={singleKeyShortcuts}
+              aria-label={`单键快捷键：${singleKeyShortcuts ? "已开启" : "已关闭"}`}
+              onClick={() => onToggleSingleKeyShortcuts(!singleKeyShortcuts)}
+            >
+              <i className="toggle-thumb" />
+            </button>
+          </div>
+        )}
+        <ul className="keymap-hint-list">
+          {ENTRIES.map((entry) => (
+            <li
+              key={entry.keys}
+              className={entry.singleKey && !singleKeyShortcuts ? "keymap-disabled" : undefined}
+            >
+              <kbd>{entry.keys}</kbd>
+              <span>{entry.description}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </ModalDialog>
   );
 }

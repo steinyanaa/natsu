@@ -9,6 +9,7 @@ interface ReaderScrubberProps {
   toc: TocItem[];
   onSeekChapter: (chapterId: string) => void;
   reduceMotion: boolean;
+  onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }
 
 function flattenToc(items: TocItem[]): TocItem[] {
@@ -43,7 +44,8 @@ export function ReaderScrubber({
   chapters,
   toc,
   onSeekChapter,
-  reduceMotion
+  reduceMotion,
+  onFocusCapture
 }: ReaderScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -176,7 +178,7 @@ export function ReaderScrubber({
   const sliderA11y = readerScrubberA11y(activeChIdx, chapters.length, currentPercent, activeChLabel);
 
   return (
-    <div className="reader-scrubber">
+    <div className="reader-scrubber" onFocusCapture={onFocusCapture}>
       <div
         ref={trackRef}
         className="reader-scrubber-track"

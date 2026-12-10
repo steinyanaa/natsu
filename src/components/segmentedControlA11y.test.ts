@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  nextSegmentedIndex,
   segmentedControlLabel,
   segmentedNextIndex,
   segmentedOptionA11y
@@ -46,5 +47,16 @@ describe("segmented control a11y helpers", () => {
     expect(segmentedNextIndex(1, 4, "Enter")).toBeNull();
     expect(segmentedNextIndex(1, 4, " ")).toBeNull();
     expect(segmentedNextIndex(0, 0, "ArrowRight")).toBeNull();
+  });
+
+  it("navigates across radio options with arrow, Home, and End keys", () => {
+    expect(nextSegmentedIndex(0, 2, "ArrowRight")).toBe(1);
+    expect(nextSegmentedIndex(1, 2, "ArrowRight")).toBe(0);
+    expect(nextSegmentedIndex(0, 2, "ArrowLeft")).toBe(1);
+    expect(nextSegmentedIndex(1, 3, "ArrowUp")).toBe(0);
+    expect(nextSegmentedIndex(0, 3, "ArrowDown")).toBe(1);
+    expect(nextSegmentedIndex(2, 3, "Home")).toBe(0);
+    expect(nextSegmentedIndex(0, 3, "End")).toBe(2);
+    expect(nextSegmentedIndex(0, 2, "Enter")).toBeNull();
   });
 });

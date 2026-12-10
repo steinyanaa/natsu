@@ -4,10 +4,11 @@
   width: min(var(--panel-width), 92vw);
   padding: 28px;
   overflow: auto;
-  background: var(--glass-bg);
+  background-color: var(--glass-tier-sheet-bg);
+  background-image: var(--glass-tier-sheet-wash);
   border-left: 1px solid var(--glass-line);
-  box-shadow: -24px 0 80px rgb(37 55 69 / 14%);
-  backdrop-filter: blur(30px) saturate(1.42);
+  box-shadow: var(--glass-specular-rim), -24px 0 80px rgb(0 0 0 / 26%);
+  backdrop-filter: var(--glass-tier-sheet-blur);
   transform: translateX(106%);
   transition: transform var(--motion-slow) var(--ease-spring);
   z-index: 30;
@@ -123,7 +124,6 @@
 
 .theme-option span {
   display: flex;
-  filter: url("#gooey");
 }
 
 .theme-option i {

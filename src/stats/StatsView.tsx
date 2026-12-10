@@ -1,5 +1,5 @@
 import { Flame } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { createTranslator } from "../i18n";
 import { AccessibleChart } from "./AccessibleChart";
 import { HeatmapCalendar, HeatmapLegend, HeatmapTable } from "./HeatmapCalendar";
@@ -25,6 +25,14 @@ export function StatsView({
   const [goalStats, setGoalStats] = useState<GoalStats | null>(null);
   const [dailyStats, setDailyStats] = useState<DailyReadingStat[]>([]);
   const [sessionCpm, setSessionCpm] = useState(0);
+  const heatmapScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = heatmapScrollRef.current;
+    if (el) {
+      el.scrollLeft = el.scrollWidth - el.clientWidth;
+    }
+  }, [dailyStats]);
 
   useEffect(() => {
     let mounted = true;
@@ -192,6 +200,7 @@ export function StatsView({
         renderChart={(summaryId) => (
           <>
             <div
+              ref={heatmapScrollRef}
               className="heatmap-scroll"
               tabIndex={0}
               role="region"

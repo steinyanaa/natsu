@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { ModalDialog } from "./ModalDialog";
 import { shouldSubmitTextInputDialog } from "./textInputDialogKeys";
 
 export function TextInputDialog({
@@ -24,40 +25,35 @@ export function TextInputDialog({
 }) {
   const [value, setValue] = useState(initialValue);
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const titleId = useId();
+  const bodyId = useId();
   const submit = () => onConfirm(value);
 
   useEffect(() => {
-    inputRef.current?.focus();
     inputRef.current?.select();
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onCancel();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onCancel]);
-
   return (
-    <div className="dialog-backdrop" onClick={onCancel}>
+    <ModalDialog
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={body ? bodyId : undefined}
+      initialFocusRef={inputRef}
+      onClose={onCancel}
+    >
       <form
         className="dialog-card text-input-dialog"
-        onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <h3>{title}</h3>
-        {body ? <p>{body}</p> : null}
+        <h3 id={titleId}>{title}</h3>
+        {body ? <p id={bodyId}>{body}</p> : null}
         {multiline ? (
           <textarea
             ref={inputRef as RefObject<HTMLTextAreaElement>}
             className="dialog-text-input multiline"
+            aria-label={placeholder || title}
             value={value}
             placeholder={placeholder}
             rows={5}
@@ -78,6 +74,7 @@ export function TextInputDialog({
           <input
             ref={inputRef as RefObject<HTMLInputElement>}
             className="dialog-text-input"
+            aria-label={placeholder || title}
             value={value}
             placeholder={placeholder}
             onChange={(event) => setValue(event.currentTarget.value)}
@@ -88,6 +85,6 @@ export function TextInputDialog({
           <button className="primary-button pressable" type="submit">{confirmLabel}</button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }

@@ -13,11 +13,36 @@ export function useCovers(books: BookRecord[]) {
   const queueRef = useRef<BookRecord[]>([]);
   const activeRef = useRef(0);
   const disposedRef = useRef(false);
+  const rafIdRef = useRef<number | null>(null);
+  const flushPendingRef = useRef(false);
+  const flushGenRef = useRef(0);
+
+  const cancelPendingFlush = useCallback(() => {
+    flushGenRef.current += 1;
+    if (rafIdRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafIdRef.current);
+    }
+    rafIdRef.current = null;
+    flushPendingRef.current = false;
+  }, []);
 
   const commit = useCallback((id: string, url: string) => {
     if (disposedRef.current) return;
     coverRef.current.set(id, url);
-    setCoverUrls(new Map(coverRef.current));
+    if (flushPendingRef.current) return;
+    flushPendingRef.current = true;
+    const gen = flushGenRef.current;
+    const flush = () => {
+      if (flushGenRef.current !== gen || disposedRef.current) return;
+      rafIdRef.current = null;
+      flushPendingRef.current = false;
+      setCoverUrls(new Map(coverRef.current));
+    };
+    if (typeof requestAnimationFrame === "function") {
+      rafIdRef.current = requestAnimationFrame(flush);
+    } else {
+      queueMicrotask(flush);
+    }
   }, []);
 
   const runOne = useCallback(
@@ -91,15 +116,21 @@ export function useCovers(books: BookRecord[]) {
   }, [runOne]);
 
   useEffect(() => {
+    const activeIds = new Set(books.map((book) => book.id));
+    let pruned = false;
     for (const [bookId, url] of coverRef.current) {
-      if (!books.some((book) => book.id === bookId)) {
+      if (!activeIds.has(bookId)) {
         if (url.startsWith("blob:")) URL.revokeObjectURL(url);
         coverRef.current.delete(bookId);
         failedRef.current.delete(bookId);
+        pruned = true;
       }
     }
-    setCoverUrls(new Map(coverRef.current));
-  }, [books]);
+    if (pruned) {
+      cancelPendingFlush();
+      setCoverUrls(new Map(coverRef.current));
+    }
+  }, [books, cancelPendingFlush]);
 
   useEffect(() => {
     // Reset on (re)mount — StrictMode (dev) runs mount → cleanup → mount, and
@@ -108,10 +139,11 @@ export function useCovers(books: BookRecord[]) {
     disposedRef.current = false;
     return () => {
       disposedRef.current = true;
+      cancelPendingFlush();
       coverRef.current.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
       coverRef.current.clear();
     };
-  }, []);
+  }, [cancelPendingFlush]);
 
   return { coverUrls, fetchingCoverIds, refetchCover, requestCover };
 }

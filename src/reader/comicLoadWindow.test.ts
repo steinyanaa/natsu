@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planComicWindow } from "./comicLoadWindow";
+import { planComicWindow, selectComicExtractionBatch } from "./comicLoadWindow";
 
 const singleSpreads = (n: number) => Array.from({ length: n }, (_, i) => [i]);
 
@@ -107,3 +107,133 @@ describe("planComicWindow", () => {
     expect(plan.extract.slice(0, 4)).toEqual([4, 1, 2, 3]);
   });
 });
+
+describe("selectComicExtractionBatch", () => {
+  it("drains a window larger than maxExtractPerTick across sequential batches until every page loads", () => {
+    const spreads = singleSpreads(20);
+    const extracted = new Set<number>();
+    const requested = new Set<number>();
+    const inFlight = new Set<number>();
+    const scheduledOrder: number[][] = [];
+    const maxExtractPerTick = 3;
+
+    let guard = 0;
+    while (guard < 20) {
+      guard += 1;
+      const plan = planComicWindow({
+        spreads,
+        currentSpread: 5,
+        prioritizedSpread: 5,
+        visibleStart: 1,
+        visibleEnd: 9,
+        preloadWindow: 0,
+        retainPages: 20,
+        extracted
+      });
+
+      const { batch, hasMore } = selectComicExtractionBatch({
+        extract: plan.extract,
+        requested,
+        inFlightCount: inFlight.size,
+        maxExtractPerTick
+      });
+
+      if (batch.length > 0) {
+        scheduledOrder.push(batch);
+        for (const page of batch) {
+          requested.add(page);
+          inFlight.add(page);
+        }
+      }
+
+      // Simulate the active batch finishing before the next tick.
+      for (const page of inFlight) {
+        extracted.add(page);
+      }
+      inFlight.clear();
+
+      if (!hasMore) break;
+    }
+
+    // 9 visible pages (priority 5, then 1..9) drained in 3 batches of 3.
+    expect(scheduledOrder).toEqual([
+      [5, 1, 2],
+      [3, 4, 6],
+      [7, 8, 9]
+    ]);
+    expect(extracted.size).toBe(9);
+  });
+
+  it("respects inFlightCount and only fills remaining capacity", () => {
+    const result = selectComicExtractionBatch({
+      extract: [0, 1, 2, 3, 4],
+      requested: new Set([0, 1]),
+      inFlightCount: 2,
+      maxExtractPerTick: 3
+    });
+
+    expect(result).toEqual({
+      batch: [2],
+      hasMore: true
+    });
+  });
+
+  it("reports hasMore: true with an empty batch when available slots are 0", () => {
+    const result = selectComicExtractionBatch({
+      extract: [2, 3, 4],
+      requested: new Set([0, 1]),
+      inFlightCount: 2,
+      maxExtractPerTick: 2
+    });
+
+    expect(result).toEqual({
+      batch: [],
+      hasMore: true
+    });
+  });
+
+  it("skips failed pages in the same window and drains remaining eligible pages", () => {
+    const result = selectComicExtractionBatch({
+      extract: [0, 1, 2, 3],
+      requested: new Set([0]),
+      inFlightCount: 0,
+      maxExtractPerTick: 2,
+      skipped: new Set([1])
+    });
+
+    expect(result).toEqual({
+      batch: [2, 3],
+      hasMore: false
+    });
+  });
+
+  it("stops cleanly when no eligible pages remain", () => {
+    const result = selectComicExtractionBatch({
+      extract: [0, 1, 2],
+      requested: new Set([0, 1]),
+      inFlightCount: 2,
+      maxExtractPerTick: 2,
+      skipped: new Set([2])
+    });
+
+    expect(result).toEqual({
+      batch: [],
+      hasMore: false
+    });
+  });
+
+  it("clamps maxExtractPerTick to at least 1", () => {
+    const result = selectComicExtractionBatch({
+      extract: [0, 1],
+      requested: new Set(),
+      inFlightCount: 0,
+      maxExtractPerTick: 0
+    });
+
+    expect(result).toEqual({
+      batch: [0],
+      hasMore: true
+    });
+  });
+});
+

@@ -79,6 +79,7 @@ const fallbackPreferences: ReaderPreferences = {
   pageTurnDistance: "normal",
   readerChromeDelayMs: 2400,
   immersive: false,
+  singleKeyShortcuts: true,
   preferencesVersion: 6,
   dailyGoalMinutes: 30,
   dictionaryEnabled: true,
@@ -126,7 +127,8 @@ function normalizePreferences(preferences?: Partial<ReaderPreferences>): ReaderP
     },
     preloadIntensity: preferences?.preloadIntensity ?? defaults.preloadIntensity,
     pageTurnDistance: preferences?.pageTurnDistance ?? defaults.pageTurnDistance,
-    readerChromeDelayMs: preferences?.readerChromeDelayMs ?? defaults.readerChromeDelayMs
+    readerChromeDelayMs: preferences?.readerChromeDelayMs ?? defaults.readerChromeDelayMs,
+    singleKeyShortcuts: preferences?.singleKeyShortcuts ?? defaults.singleKeyShortcuts
   };
 }
 
@@ -584,6 +586,7 @@ export function App() {
           <div className="toolbar-left">
             <SegmentedControl
               value={filter}
+              ariaLabel="书籍格式筛选"
               options={[
                 ["all", t("all")],
                 ["novels", t("novels")],
@@ -740,10 +743,10 @@ export function App() {
 
       {/* 批量操作浮动栏 */}
       {selectedIds.size > 0 ? (
-        <div className="batch-bar">
+        <div className="batch-bar" role="region" aria-label="批量操作栏">
           <span className="batch-count">{selectedIds.size} 本已选</span>
-          <button className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
-          <button className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
+          <button type="button" className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
+          <button type="button" className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
             <Trash2 size={16} />
             <span>{t("batchDelete")}</span>
           </button>

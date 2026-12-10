@@ -706,6 +706,7 @@ export function ReaderScreen({
             backingBoost={topBackingBoost}
             className="reader-toolbar"
             aria-label="阅读工具栏"
+            inert={Boolean(preferences.immersive)}
             onFocusCapture={handleToolbarFocus}
           >
             <button className="soft-button pressable" onClick={handleBack}>
@@ -800,6 +801,7 @@ export function ReaderScreen({
               toc={toc}
               onSeekChapter={handleScrubberSeek}
               reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
+              onFocusCapture={handleToolbarFocus}
             />
           )}
 

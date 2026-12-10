@@ -1,16 +1,23 @@
 import { BookOpen, Copy, MessageSquarePlus } from "lucide-react";
+import { IconButton } from "../components/IconButton";
+import type { createTranslator, TranslationKey } from "../i18n";
 import { shouldShowDictionaryAction } from "./selectionMenuState";
 
-const HIGHLIGHT_COLORS = [
-  { id: "yellow" as const, bg: "#FFEB3B", label: "????" },
-  { id: "green" as const, bg: "#A5D6A7", label: "????" },
-  { id: "blue" as const, bg: "#90CAF9", label: "????" },
-  { id: "pink" as const, bg: "#F48FB1", label: "????" },
+const HIGHLIGHT_COLORS: Array<{
+  id: "yellow" | "green" | "blue" | "pink";
+  bg: string;
+  labelKey: TranslationKey;
+}> = [
+  { id: "yellow", bg: "#FFEB3B", labelKey: "highlightYellow" },
+  { id: "green", bg: "#A5D6A7", labelKey: "highlightGreen" },
+  { id: "blue", bg: "#90CAF9", labelKey: "highlightBlue" },
+  { id: "pink", bg: "#F48FB1", labelKey: "highlightPink" },
 ];
 
 export function SelectionMenu({
   x,
   y,
+  t,
   onHighlight,
   onCopy,
   onNote,
@@ -19,6 +26,7 @@ export function SelectionMenu({
 }: {
   x: number;
   y: number;
+  t: ReturnType<typeof createTranslator>;
   onHighlight: (color: "yellow" | "green" | "blue" | "pink") => void;
   onCopy: () => void;
   onNote: () => void;
@@ -31,41 +39,39 @@ export function SelectionMenu({
     <div
       className="selection-menu"
       role="toolbar"
-      aria-label="??????"
+      aria-label={t("selectionMenu")}
       style={{ left: x, top: y }}
       onPointerDown={(event) => event.preventDefault()}
     >
-      <button className="selection-menu-btn" onClick={onCopy} title="??" aria-label="??????">
+      <IconButton className="selection-menu-btn" onClick={onCopy} label={t("copySelection")}>
         <Copy size={16} />
-      </button>
+      </IconButton>
       <div className="selection-menu-divider" />
-      <div className="selection-menu-colors" role="group" aria-label="????">
-        {HIGHLIGHT_COLORS.map(({ id, bg, label }) => (
-          <button
+      <div className="selection-menu-colors" role="group" aria-label={t("highlightColors")}>
+        {HIGHLIGHT_COLORS.map(({ id, bg, labelKey }) => (
+          <IconButton
             key={id}
             className="selection-color-dot"
             style={{ background: bg }}
-            title={label}
-            aria-label={label}
+            label={t(labelKey)}
             onClick={() => onHighlight(id)}
           />
         ))}
       </div>
       <div className="selection-menu-divider" />
-      <button className="selection-menu-btn" onClick={onNote} title="??" aria-label="????">
+      <IconButton className="selection-menu-btn" onClick={onNote} label={t("addNote")}>
         <MessageSquarePlus size={16} />
-      </button>
+      </IconButton>
       {canLookup ? (
         <>
           <div className="selection-menu-divider" />
-          <button
+          <IconButton
             className="selection-menu-btn"
             onClick={() => onLookup?.(selectedText!.trim())}
-            title="??"
-            aria-label="??????"
+            label={t("lookupDictionary")}
           >
             <BookOpen size={16} />
-          </button>
+          </IconButton>
         </>
       ) : null}
     </div>

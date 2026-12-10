@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useComboboxA11y } from "./comboboxA11y";
 import type { createTranslator } from "../i18n";
 import { percentLabel } from "../reader/utils";
 import type { BookRecord } from "../types";
@@ -30,8 +31,15 @@ export function CommandPalette({
       .slice(0, 8);
   }, [books, q]);
 
+  const combobox = useComboboxA11y({
+    optionCount: results.length,
+    activeIndex: cursor,
+    inputLabel: t("commandPalette"),
+    listboxLabel: t("commandPaletteResults")
+  });
+
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, results.length - 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, Math.max(0, results.length - 1))); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); }
     else if (e.key === "Enter") { if (results[cursor]) onSelect(results[cursor]); }
     else if (e.key === "Escape") { onClose(); }
@@ -41,7 +49,7 @@ export function CommandPalette({
     <div className="dialog-backdrop command-backdrop" onClick={onClose}>
       <div className="command-palette" onClick={(e) => e.stopPropagation()}>
         <div className="command-search-row">
-          <Search size={18} />
+          <Search size={18} aria-hidden="true" />
           <input
             ref={inputRef}
             className="command-input"
@@ -49,16 +57,16 @@ export function CommandPalette({
             onChange={(e) => { setQ(e.target.value); setCursor(0); }}
             onKeyDown={handleKey}
             placeholder={t("commandPalette")}
+            {...combobox.inputProps}
           />
           <kbd className="command-esc-hint">ESC</kbd>
         </div>
-        <ul className="command-list" role="listbox">
+        <ul className="command-list" {...combobox.listboxProps}>
           {results.map((book, i) => (
             <li
               key={book.id}
               className={`command-item${i === cursor ? " active" : ""}`}
-              role="option"
-              aria-selected={i === cursor}
+              {...combobox.getOptionProps(i)}
               onMouseEnter={() => setCursor(i)}
               onClick={() => onSelect(book)}
             >

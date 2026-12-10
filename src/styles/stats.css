@@ -86,7 +86,7 @@
 
 .stats-bar-track {
   height: 8px;
-  background: var(--md-sys-color-surface-container-high, #e0e0e0);
+  background: var(--md-sys-color-surface-container-high);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -836,7 +836,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
   gap: 5px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--reader-streak);
+  color: var(--natsu-streak-color, var(--reader-streak));
   margin-top: 2px;
 }
 

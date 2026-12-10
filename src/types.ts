@@ -179,6 +179,7 @@ export interface ReaderApi {
   removeBook(id: string): Promise<BookRecord[]>;
   removeBooks(ids: string[]): Promise<BookRecord[]>;
   importByPaths(paths: string[]): Promise<BookRecord[]>;
+  getPathForFile(file: File): string;
   updateBookMeta(id: string, patch: { title?: string; author?: string }): Promise<BookRecord | undefined>;
   saveReadingSession(bookId: string, session: ReadingSession): Promise<BookRecord | undefined>;
   exportData(): Promise<boolean>;

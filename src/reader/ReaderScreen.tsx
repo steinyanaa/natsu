@@ -25,6 +25,7 @@ import { ExportSheet } from "../export/ExportSheet";
 import { exportMarkdown, exportAnkiTsv } from "../export/annotationExporter";
 import { readerNotesExportFileName } from "../export/exportFilename";
 import { captureRemovedBookmarks } from "./bookmarkUndo";
+import { consumeJumpRequest } from "./comicJump";
 import { shouldRevealChromeOnFocus } from "./readerChromeA11y";
 import { readerToastA11y } from "./readerToastA11y";
 import { readerKeyboardScrollDirection } from "./readerKeyboardNavigation";
@@ -204,6 +205,10 @@ export function ReaderScreen({
     setJumpRequest({ progress: bookmark.progress, token: Date.now() });
     setProgress(bookmark.progress);
     setTocOpen(false);
+  }, []);
+
+  const handleJumpHandled = useCallback((token: number) => {
+    setJumpRequest((current) => consumeJumpRequest(current, token));
   }, []);
 
   const jumpToToc = useCallback((targetId: string) => {
@@ -690,6 +695,7 @@ export function ReaderScreen({
             preferences={preferences}
             t={t}
             jumpRequest={jumpRequest}
+            onJumpHandled={handleJumpHandled}
             anchorJumpRequest={anchorJumpRequest}
             onProgress={saveProgress}
             onToc={setToc}

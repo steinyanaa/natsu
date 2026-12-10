@@ -19,6 +19,7 @@ export function ReaderStage({
   preferences,
   t,
   jumpRequest,
+  onJumpHandled,
   anchorJumpRequest,
   onProgress,
   onToc,
@@ -32,6 +33,7 @@ export function ReaderStage({
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
+  onJumpHandled?: (token: number) => void;
   anchorJumpRequest?: AnchorJumpRequest;
   onProgress: (progress: ReaderProgress) => void;
   onToc: (toc: TocItem[]) => void;
@@ -112,7 +114,14 @@ export function ReaderStage({
   if (isComic(book.format)) {
     return (
       <Suspense fallback={<LoadingState label={t("loading")} />}>
-        <ComicPane book={book} preferences={preferences} t={t} jumpRequest={jumpRequest} onProgress={onProgress} />
+        <ComicPane
+          book={book}
+          preferences={preferences}
+          t={t}
+          jumpRequest={jumpRequest}
+          onJumpHandled={onJumpHandled}
+          onProgress={onProgress}
+        />
       </Suspense>
     );
   }

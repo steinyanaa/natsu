@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyReaderTheme, resolveSeed, resolveThemeTokens } from "./themeEngine";
+import { applyReaderTheme, computeFocusTokens, resolveSeed, resolveThemeTokens } from "./themeEngine";
 import {
   applyCoverTintToTokens,
   clampCoverTintHex,
@@ -80,6 +80,81 @@ describe("resolveSeed", () => {
   });
   it("uses the custom primary in custom mode when no override", () => {
     expect(resolveSeed(prefs({ themeSource: "custom", customColors: { primary: "#0a0b0c", secondary: "#fff", tertiary: "#fff", surface: "#fff" } }))).toBe("#0a0b0c");
+  });
+});
+
+describe("computeFocusTokens", () => {
+  it("achieves at least 3:1 contrast against halo and surfaces for light and dark themes", () => {
+    const cases: Array<[string, string, string, boolean]> = [
+      ["#35a7d8", "#f7fcff", "#eef8fc", false], // ramune light
+      ["#2c9c87", "#f8fff9", "#edf8f3", false], // seaside light
+      ["#ffb86e", "#0f131d", "#1b1f2a", true],  // natsumatsuri dark
+      ["#8ab4f8", "#111418", "#292a2d", true],  // google-night dark
+      ["#ffe27a", "#ffffff", "#f4f4f4", false], // pale yellow custom primary on white
+      ["#121212", "#000000", "#1c1c1c", true],  // very dark custom primary on black
+      ["#35a7d8", "#101010", "#1e1e1e", false], // dark custom surface while in light mode
+      ["#808080", "#777777", "#888888", false], // mid-gray surface edge case
+    ];
+
+    for (const [primary, background, surfaceContainer, isDark] of cases) {
+      const { color, halo } = computeFocusTokens(primary, background, surfaceContainer, isDark);
+      expect(contrastRatio(color, halo)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(color, surfaceContainer)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("verifies static theme and reader preset focus token pairs meet 3:1 contrast", () => {
+    const staticPairs: Array<{ name: string; color: string; halo: string; surfaces: string[] }> = [
+      { name: "ramune", color: "#0b5d80", halo: "#ffffff", surfaces: ["#f7fcff", "#ffffff", "#eef8fc"] },
+      { name: "seaside", color: "#0d6253", halo: "#fffdf6", surfaces: ["#f8fff9", "#fffdf6", "#edf8f3"] },
+      { name: "natsumatsuri", color: "#ffc56b", halo: "#0f131d", surfaces: ["#0f131d", "#171b26", "#1b1f2a"] },
+      { name: "google-night", color: "#8ab4f8", halo: "#111418", surfaces: ["#111418", "#202124", "#292a2d"] },
+      { name: "paper", color: "#6b4d18", halo: "#fff7e8", surfaces: ["#f8edd8", "#fff7e8"] },
+      { name: "quiet", color: "#46423c", halo: "#fffdf7", surfaces: ["#f5f2eb", "#fffdf7"] },
+      { name: "gray", color: "#d6d6dc", halo: "#2b2b2b", surfaces: ["#2b2b2b", "#323232"] },
+      { name: "night", color: "#b8b8be", halo: "#000000", surfaces: ["#000000", "#0d0d0d"] },
+    ];
+
+    for (const pair of staticPairs) {
+      expect(contrastRatio(pair.color, pair.halo), `${pair.name} ring vs halo`).toBeGreaterThanOrEqual(3);
+      for (const surface of pair.surfaces) {
+        expect(contrastRatio(pair.color, surface), `${pair.name} ring vs ${surface}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("sets --focus-ring-color and --focus-ring-halo in applyReaderTheme", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => props.set(key, value),
+      },
+    } as unknown as HTMLElement;
+
+    applyReaderTheme(
+      fakeRoot,
+      prefs({
+        theme: "ramune",
+        themeMode: "light",
+        themeSource: "custom",
+        customColors: {
+          primary: "#ffe27a",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#ffffff",
+        },
+      }),
+      false
+    );
+
+    const ringColor = props.get("--focus-ring-color");
+    const ringHalo = props.get("--focus-ring-halo");
+    expect(ringColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(ringHalo).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contrastRatio(ringColor!, ringHalo!)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(ringColor!, "#ffffff")).toBeGreaterThanOrEqual(3);
   });
 });
 

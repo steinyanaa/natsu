@@ -143,7 +143,8 @@ export type TranslationKey =
   | "readerCrashed"
   | "retryReader"
   | "returnToLibrary"
-  | "pdfPageRenderFailed";
+  | "pdfPageRenderFailed"
+  | "pdfPageImageOnly";
 
 const zh: Record<TranslationKey, string> = {
   appName: "Natsu",
@@ -289,6 +290,7 @@ const zh: Record<TranslationKey, string> = {
   retryReader: "重试当前书",
   returnToLibrary: "返回书架",
   pdfPageRenderFailed: "这一页暂时无法渲染",
+  pdfPageImageOnly: "此页为图片内容，暂无可选文字",
 };
 
 const ja: Record<TranslationKey, string> = {
@@ -435,6 +437,7 @@ const ja: Record<TranslationKey, string> = {
   retryReader: "この本を再試行",
   returnToLibrary: "本棚に戻る",
   pdfPageRenderFailed: "このページを表示できません",
+  pdfPageImageOnly: "画像のみのページ（選択可能なテキストなし）",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -581,6 +584,7 @@ const en: Record<TranslationKey, string> = {
   retryReader: "Retry this book",
   returnToLibrary: "Return to library",
   pdfPageRenderFailed: "This page could not be rendered",
+  pdfPageImageOnly: "Image-only page without selectable text",
 };
 
 const dictionaries = {

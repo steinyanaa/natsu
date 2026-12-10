@@ -1,5 +1,5 @@
 import { app } from "electron";
-import Store from "electron-store";
+import type Store from "electron-store";
 import type {
   ReaderPreferences,
   OnlineSource,
@@ -14,12 +14,18 @@ import {
   mergeSessions,
   setAllSessions
 } from "./sessions.js";
+import { openStoreWithRecovery } from "./storeRecovery.js";
+import {
+  consumePendingProgress,
+  getPendingProgress,
+  registerProgressStore
+} from "./progressBuffer.js";
 
 let storeInstance: Store<StoreShape> | undefined;
 
 export function initStore(): Store<StoreShape> {
   if (storeInstance) return storeInstance;
-  storeInstance = new Store<StoreShape>({
+  storeInstance = openStoreWithRecovery<StoreShape>({
     name: "natsu",
     defaults: {
       books: [],
@@ -36,6 +42,8 @@ export function getStore(): Store<StoreShape> {
   }
   return storeInstance;
 }
+
+registerProgressStore(getStore);
 
 export function systemLanguage(): ReaderPreferences["language"] {
   const locale = app.getLocale().toLowerCase();
@@ -91,6 +99,7 @@ export function defaultPreferences(): ReaderPreferences {
     comicCoverSolo: true,
     mangaSnapToPage: true,
     immersive: false,
+    singleKeyShortcuts: true,
     preferencesVersion: 6,
     dailyGoalMinutes: 30,
     dictionaryEnabled: true,
@@ -267,6 +276,10 @@ export function migratePreferences(prefs: Partial<ReaderPreferences>): Partial<R
     };
   }
 
+  if (migrated.singleKeyShortcuts === undefined) {
+    migrated.singleKeyShortcuts = true;
+  }
+
   migrated.preferencesVersion = 6;
   return migrated;
 }
@@ -294,6 +307,7 @@ export function bookToClient(
   preloadedSessions?: Map<string, ReadingSession[]>
 ): ClientBookRecord {
   const { filePath: _filePath, ...publicBook } = book;
+  const pendingProgress = getPendingProgress(book.id);
 
   // Sessions now live in their own store. Merge them back onto the client
   // record so the renderer contract (book.readingSessions) is unchanged. Guard
@@ -318,6 +332,7 @@ export function bookToClient(
 
   return {
     ...publicBook,
+    ...(pendingProgress ? { progress: pendingProgress } : {}),
     highlights: publicBook.highlights ?? [],
     readingSessions,
     fileUrl: `manga-reader://book/${encodeURIComponent(book.id)}`
@@ -345,7 +360,9 @@ export function updateBook(id: string, updater: (book: BookRecord) => BookRecord
       return book;
     }
 
-    changed = updater(book);
+    const pendingProgress = consumePendingProgress(id);
+    const current = pendingProgress ? { ...book, progress: pendingProgress } : book;
+    changed = updater(current);
     return changed;
   });
 

@@ -3,35 +3,12 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ensureLibraryDir } from "../paths.js";
-import type { BookFormat, BookRecord, ClientBookRecord, ReaderProgress } from "../ipc/types.js";
+import type { BookFormat, BookRecord, ClientBookRecord } from "../ipc/types.js";
 import { formatFromPath, titleFromFile } from "./bookFormats.js";
 import { clearOrphan } from "./orphans.js";
 import { bookToClient, getStore, seedFromHash } from "./store.js";
 
-// P0-4: debounce progress writes to avoid full-library JSON rewrite on every page turn
-const pendingProgressUpdates = new Map<string, ReaderProgress>();
-let progressFlushTimer: ReturnType<typeof setTimeout> | null = null;
-
-export function flushProgressUpdates(): void {
-  if (progressFlushTimer !== null) {
-    clearTimeout(progressFlushTimer);
-    progressFlushTimer = null;
-  }
-  if (pendingProgressUpdates.size === 0) return;
-  const books = getStore().get("books", []);
-  const updates = new Map(pendingProgressUpdates);
-  pendingProgressUpdates.clear();
-  const updated = books.map((book) =>
-    updates.has(book.id) ? { ...book, progress: updates.get(book.id)! } : book
-  );
-  getStore().set("books", updated);
-}
-
-export function queueProgressUpdate(id: string, progress: ReaderProgress): void {
-  pendingProgressUpdates.set(id, progress);
-  if (progressFlushTimer !== null) clearTimeout(progressFlushTimer);
-  progressFlushTimer = setTimeout(flushProgressUpdates, 5000);
-}
+export { flushProgressUpdates, queueProgressUpdate } from "./progressBuffer.js";
 
 export function sizeLabelFromText(text?: string): string | undefined {
   if (!text) {

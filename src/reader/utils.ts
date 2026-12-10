@@ -19,24 +19,44 @@ export function readerFontStack(preferences: ReaderPreferences): string {
   return fontStacks[preferences.fontFamily] || fontStacks["serif-cn"];
 }
 
+const EDITABLE_TARGET_SELECTOR = "input, textarea, select, [contenteditable='true']";
+
+const INTERACTIVE_TARGET_SELECTOR = [
+  EDITABLE_TARGET_SELECTOR,
+  "button",
+  "a[href]",
+  "[role='button']",
+  "[role='radio']",
+  "[role='slider']",
+  "[role='menuitem']",
+  "[role='menuitemcheckbox']",
+  "[role='checkbox']",
+  "[role='switch']"
+].join(", ");
+
+function hasClosest(target: EventTarget | null): target is Element {
+  return (
+    typeof target === "object" &&
+    target !== null &&
+    "closest" in target &&
+    typeof (target as { closest?: unknown }).closest === "function"
+  );
+}
+
 export function editableEventTarget(target: EventTarget | null): boolean {
-  if (!target) {
+  if (!hasClosest(target)) {
     return false;
   }
 
-  if (typeof HTMLElement !== "undefined") {
-    if (target instanceof HTMLElement) {
-      return Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
-    }
+  return Boolean(target.closest(EDITABLE_TARGET_SELECTOR));
+}
+
+export function interactiveEventTarget(target: EventTarget | null): boolean {
+  if (!hasClosest(target)) {
     return false;
   }
 
-  const candidate = target as { closest?: (selector: string) => unknown };
-  if (typeof candidate.closest !== "function") {
-    return false;
-  }
-
-  return Boolean(candidate.closest("input, textarea, select, [contenteditable='true']"));
+  return Boolean(target.closest(INTERACTIVE_TARGET_SELECTOR));
 }
 
 export function nowProgress(progress: Omit<ReaderProgress, "updatedAt">): ReaderProgress {

@@ -1,5 +1,4 @@
 import type { BookFormat } from "../types";
-import { extractEpubCover } from "./epub";
 
 export type CoverPath = "epub" | "pdf" | "comic";
 
@@ -22,6 +21,7 @@ export function coverUrl(id: string, version?: string): string {
 const PDF_COVER_WIDTH = 400;
 
 async function generateEpubCover(file: Blob): Promise<Blob | undefined> {
+  const { extractEpubCover } = await import("./epub");
   const url = await extractEpubCover(file);
   if (!url) return undefined;
   try {

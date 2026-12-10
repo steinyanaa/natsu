@@ -18,7 +18,6 @@
   padding: 12px 20px;
   border: 1px solid var(--glass-line);
   border-radius: 28px;
-  overflow: hidden;
   background-color: var(--glass-tier-toolbar-bg);
   background-image: var(--glass-tier-toolbar-wash);
   backdrop-filter: var(--glass-tier-toolbar-blur);
@@ -307,6 +306,12 @@
     linear-gradient(135deg, transparent 45%, rgb(255 255 255 / 80%) 45% 56%, transparent 56%),
     var(--reader-accent);
   transform: scale(.94);
+}
+
+.bookmark-check input:focus-visible + span {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .bookmark-main {
@@ -1161,6 +1166,102 @@
   position: relative;
 }
 
+.pdf-page-surface {
+  position: relative;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  max-width: 100%;
+  border-radius: 6px;
+  box-shadow: var(--shadow-tight);
+  background: white;
+  overflow: hidden;
+}
+
+.pdf-page-surface canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-page-surface .textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-page-surface .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-page-surface .textLayer > :not(.markedContent),
+.pdf-page-surface .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-page-surface .textLayer .markedContent {
+  display: contents;
+}
+
+.pdf-page-surface .textLayer span[role="img"] {
+  user-select: none;
+  cursor: default;
+}
+
+.pdf-page-surface .textLayer ::selection {
+  background: rgba(0, 0, 255, 0.25);
+  background: color-mix(in srgb, AccentColor, transparent 75%);
+}
+
+.pdf-page-surface .textLayer br::selection {
+  background: transparent;
+}
+
+.pdf-page-surface .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.pdf-page-surface .textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+.pdf-page-surface .textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-page-surface .textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-page-surface .textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
 .comic-spread-slot {
   /* No `will-change`: promoting hundreds of slots to their own compositor
      layers costs more memory/GPU than it saves. `contain` is enough to keep
@@ -1269,11 +1370,14 @@
   display: block;
 }
 
-.comic-pages.fit-width .comic-spread-slot img,
-.pdf-pages.fit-width .pdf-page canvas {
+.comic-pages.fit-width .comic-spread-slot img {
   width: 100%;
   max-width: 100%;
   height: auto;
+}
+
+.pdf-pages.fit-width .pdf-page-surface {
+  max-width: 100%;
 }
 
 .comic-pages.fit-width .comic-spread-slot.double > img {
@@ -1282,11 +1386,14 @@
   height: auto;
 }
 
-.comic-pages.fit-height .comic-spread-slot img,
-.pdf-pages.fit-height .pdf-page canvas {
+.comic-pages.fit-height .comic-spread-slot img {
   width: auto;
   max-width: 100%;
   max-height: calc(100vh - 120px);
+}
+
+.pdf-pages.fit-height .pdf-page-surface {
+  max-width: 100%;
 }
 
 /* A6: snap each page/spread to the top so keyboard/tap paging lands cleanly.
@@ -1431,21 +1538,26 @@
   height: auto;
 }
 
-.comic-pages.fit-page .comic-spread-slot img,
-.pdf-pages.fit-page .pdf-page canvas {
+.comic-pages.fit-page .comic-spread-slot img {
   max-width: 100%;
   max-height: calc(100vh - 120px);
   width: auto;
   height: auto;
 }
 
-.comic-pages.fit-original .comic-spread-slot img,
-.pdf-pages.fit-original .pdf-page canvas {
+.pdf-pages.fit-page .pdf-page-surface {
+  max-width: 100%;
+}
+
+.comic-pages.fit-original .comic-spread-slot img {
   max-width: none;
   width: auto;
 }
 
-.pdf-page canvas,
+.pdf-pages.fit-original .pdf-page-surface {
+  max-width: none;
+}
+
 .comic-pages img {
   max-width: 100%;
   border-radius: 6px;
@@ -1453,14 +1565,18 @@
   background: white;
 }
 
-.pdf-page-failed canvas {
+.pdf-page-failed .pdf-page-surface {
   min-width: min(72vw, 680px);
   min-height: 52vh;
+}
+
+.pdf-page-failed canvas {
   opacity: .18;
 }
 
 .pdf-page-error {
   position: absolute;
+  z-index: 2;
   inset: 50% auto auto 50%;
   display: grid;
   gap: 6px;
@@ -1643,11 +1759,21 @@
   }
 
   .rail-item {
-    width: 54px;
+    width: 68px;
+    min-height: 52px;
+    padding: 7px 2px 11px;
   }
 
   .rail-item span {
-    display: none;
+    display: block;
+    max-width: 64px;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
   }
 
   .library-header {
@@ -1785,6 +1911,8 @@
   --reader-warm: #d8a451;
   --glass-bg: color-mix(in oklab, var(--reader-paper) 66%, transparent);
   --glass-line: color-mix(in oklab, var(--reader-accent) 18%, transparent);
+  --focus-ring-color: #6b4d18;
+  --focus-ring-halo: #fff7e8;
 }
 
 .reader-shell[data-color-preset="quiet"] {
@@ -1796,6 +1924,8 @@
   --reader-warm: #c7b79e;
   --glass-bg: color-mix(in oklab, var(--reader-paper) 64%, transparent);
   --glass-line: color-mix(in oklab, var(--reader-accent) 14%, transparent);
+  --focus-ring-color: #46423c;
+  --focus-ring-halo: #fffdf7;
 }
 
 .reader-shell[data-color-preset="gray"] {
@@ -1805,6 +1935,8 @@
   --reader-paper: #323232;
   --reader-accent: #aeaeb2;
   --reader-warm: #636366;
+  --focus-ring-color: #d6d6dc;
+  --focus-ring-halo: #2b2b2b;
 }
 
 .reader-shell[data-color-preset="night"] {
@@ -1814,6 +1946,8 @@
   --reader-paper: #0d0d0d;
   --reader-accent: #8e8e93;
   --reader-warm: #48484a;
+  --focus-ring-color: #b8b8be;
+  --focus-ring-halo: #000000;
 }
 
 /* ── 亮度遮罩 ── */
@@ -2076,7 +2210,9 @@
   flex-shrink: 0;
   transition: opacity var(--motion-fast) var(--ease-soft);
 }
-.notes-item:hover .notes-item-remove {
+.notes-item:hover .notes-item-remove,
+.notes-item:focus-within .notes-item-remove,
+.notes-item-remove:focus-visible {
   opacity: 1;
 }
 
@@ -2115,6 +2251,12 @@
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
+.search-panel-input-row:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+}
+
 .search-icon {
   color: var(--md-sys-color-on-surface-variant);
   flex-shrink: 0;
@@ -2126,7 +2268,11 @@
   background: none;
   border: none;
   color: var(--md-sys-color-on-surface);
-  outline: none;
+}
+
+.search-panel-input:focus-visible {
+  outline: var(--focus-ring-width) solid transparent;
+  box-shadow: none;
 }
 
 .search-count {
@@ -2305,7 +2451,6 @@
   color: var(--reader-ink, var(--md-sys-color-on-surface));
   font: inherit;
   line-height: 1.55;
-  outline: none;
   resize: vertical;
   box-shadow: var(--glass-specular-rim);
 }
@@ -2315,9 +2460,11 @@
 }
 
 .dialog-text-input:focus {
-  border-color: var(--md-sys-color-primary);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
   box-shadow:
-    0 0 0 3px color-mix(in oklab, var(--md-sys-color-primary) 16%, transparent),
+    0 0 0 var(--focus-ring-offset) var(--focus-ring-halo),
     var(--glass-specular-rim);
 }
 
@@ -2356,12 +2503,14 @@
   font-family: inherit;
   background: var(--md-sys-color-surface-container, #f4f4f4);
   color: var(--md-sys-color-on-surface);
-  outline: none;
   transition: border-color 150ms;
 }
 
 .meta-field input:focus {
-  border-color: var(--md-sys-color-primary, #1565c0);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 /* ═══ 拖放 overlay ══════════════════════════════════════════════════════════ */
@@ -2408,12 +2557,17 @@
   background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
-  outline: none;
   height: 36px;
 }
 
 .sort-select:focus {
-  border-color: var(--md-sys-color-primary);
+  border-color: var(--focus-ring-color);
+}
+
+.sort-select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .sort-select-chevron {

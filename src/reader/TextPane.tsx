@@ -13,6 +13,11 @@ import { imageUrlsFromHtml } from "./htmlMedia";
 import type { AnchorJumpRequest, JumpRequest } from "./types";
 import { editableEventTarget, nowProgress, readerFontStack } from "./utils";
 import { estimateChapterHeight } from "./chapterHeight";
+import {
+  buildPagedChapterOffsetIndex,
+  buildScrollChapterOffsetIndex,
+  resolveChapterAnchor
+} from "./chapterOffsets";
 import { useDictionary } from "./useDictionary";
 import { usePageTurn } from "./usePageTurn";
 import { useEpubChapter } from "./useEpubChapter";
@@ -119,6 +124,15 @@ export function TextPane({
   const isEpub = parser === "epub";
   const [activeChapterIndex, setActiveChapterIndex] = useState(0);
   const [chapterHeights, setChapterHeights] = useState<Record<string, number>>({});
+  const [offsetIndexTick, setOffsetIndexTick] = useState(0);
+  const documentArticleRef = useRef<HTMLElement | null>(null);
+  const spreadElementRefs = useRef<Map<number, HTMLElement>>(new Map());
+  const spreadElementIndexRef = useRef<WeakMap<Element, number>>(new WeakMap());
+  const chapterResizeObserverRef = useRef<ResizeObserver | null>(null);
+  const documentHeaderOffsetRef = useRef<number>(0);
+  const measuredSpreadHeightsRef = useRef<Record<string, number>>({});
+  const measuredSpreadLeftsRef = useRef<number[]>([]);
+  const offsetMeasureRafRef = useRef<number | undefined>(undefined);
   const [noteOverlay, setNoteOverlay] = useState<NoteOverlay | undefined>();
   const [pendingNoteHighlight, setPendingNoteHighlight] = useState<PendingNoteHighlight | undefined>();
   const [noteTargetChapterIndex, setNoteTargetChapterIndex] = useState<number | undefined>();
@@ -136,6 +150,11 @@ export function TextPane({
     onChaptersRef.current?.(parsed.chapters);
     setActiveChapterIndex(0);
     setChapterHeights({});
+    documentHeaderOffsetRef.current = 0;
+    measuredSpreadHeightsRef.current = {};
+    measuredSpreadLeftsRef.current = [];
+    spreadElementRefs.current.clear();
+    setOffsetIndexTick((tick) => tick + 1);
     setNoteOverlay(undefined);
     setNoteTargetChapterIndex(undefined);
     setPinnedNotes([]);
@@ -202,6 +221,253 @@ export function TextPane({
     }
     return result;
   }, [mangaLayout, mangaCoverSolo, chapters]);
+
+  const effectiveReaderModeRef = useRef(effectiveReaderMode);
+  effectiveReaderModeRef.current = effectiveReaderMode;
+  const chapterSpreadsRef = useRef(chapterSpreads);
+  chapterSpreadsRef.current = chapterSpreads;
+  const chaptersRef = useRef(chapters);
+  chaptersRef.current = chapters;
+
+  const scheduleOffsetIndexUpdate = useCallback(() => {
+    if (offsetMeasureRafRef.current !== undefined) {
+      return;
+    }
+    offsetMeasureRafRef.current = window.requestAnimationFrame(() => {
+      offsetMeasureRafRef.current = undefined;
+      setOffsetIndexTick((tick) => tick + 1);
+    });
+  }, []);
+
+  const measureSpreadElement = useCallback(
+    (spreadIndex: number) => {
+      if (effectiveReaderModeRef.current === "paged") {
+        return;
+      }
+      const el = spreadElementRefs.current.get(spreadIndex);
+      if (!el) return;
+      let changed = false;
+      if (spreadIndex === 0) {
+        const headerOffset = Math.max(0, el.offsetTop);
+        if (Math.abs(documentHeaderOffsetRef.current - headerOffset) > 1) {
+          documentHeaderOffsetRef.current = headerOffset;
+          changed = true;
+        }
+      }
+      const spread = chapterSpreadsRef.current[spreadIndex];
+      const firstChapter = spread ? chaptersRef.current[spread[0]] : undefined;
+      if (firstChapter) {
+        const height = el.offsetHeight;
+        if (height > 0) {
+          const prev = measuredSpreadHeightsRef.current[firstChapter.id];
+          if (prev === undefined || Math.abs(prev - height) > 1) {
+            measuredSpreadHeightsRef.current[firstChapter.id] = height;
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        scheduleOffsetIndexUpdate();
+      }
+    },
+    [scheduleOffsetIndexUpdate]
+  );
+
+  const measureAllOffsets = useCallback(() => {
+    const mode = effectiveReaderModeRef.current;
+    const spreads = chapterSpreadsRef.current;
+    const docChapters = chaptersRef.current;
+    let changed = false;
+
+    if (mode === "paged") {
+      const nextLefts = new Array<number>(spreads.length);
+      for (let s = 0; s < spreads.length; s += 1) {
+        const el = spreadElementRefs.current.get(s);
+        const left = el ? Math.max(0, el.offsetLeft) : (nextLefts[s - 1] ?? 0);
+        nextLefts[s] = left;
+        if (
+          measuredSpreadLeftsRef.current[s] === undefined ||
+          Math.abs(measuredSpreadLeftsRef.current[s] - left) > 1
+        ) {
+          changed = true;
+        }
+      }
+      if (nextLefts.length !== measuredSpreadLeftsRef.current.length) {
+        changed = true;
+      }
+      measuredSpreadLeftsRef.current = nextLefts;
+    } else {
+      const firstEl = spreadElementRefs.current.get(0);
+      if (firstEl) {
+        const headerOffset = Math.max(0, firstEl.offsetTop);
+        if (Math.abs(documentHeaderOffsetRef.current - headerOffset) > 1) {
+          documentHeaderOffsetRef.current = headerOffset;
+          changed = true;
+        }
+      }
+      for (let s = 0; s < spreads.length; s += 1) {
+        const el = spreadElementRefs.current.get(s);
+        const spread = spreads[s];
+        const firstChapter = spread ? docChapters[spread[0]] : undefined;
+        if (!el || !firstChapter) continue;
+        const height = el.offsetHeight;
+        if (height > 0) {
+          const prev = measuredSpreadHeightsRef.current[firstChapter.id];
+          if (prev === undefined || Math.abs(prev - height) > 1) {
+            measuredSpreadHeightsRef.current[firstChapter.id] = height;
+            changed = true;
+          }
+        }
+      }
+    }
+
+    if (changed) {
+      scheduleOffsetIndexUpdate();
+    }
+  }, [scheduleOffsetIndexUpdate]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    let pagedRaf: number | undefined;
+    const observer = new ResizeObserver((entries) => {
+      if (effectiveReaderModeRef.current === "paged") {
+        if (pagedRaf === undefined) {
+          pagedRaf = window.requestAnimationFrame(() => {
+            pagedRaf = undefined;
+            measureAllOffsets();
+          });
+        }
+        return;
+      }
+
+      let headerCheckNeeded = false;
+      for (const entry of entries) {
+        if (entry.target === documentArticleRef.current) {
+          headerCheckNeeded = true;
+          continue;
+        }
+        const spreadIdx = spreadElementIndexRef.current.get(entry.target);
+        if (spreadIdx !== undefined) {
+          measureSpreadElement(spreadIdx);
+        }
+      }
+      if (headerCheckNeeded) {
+        measureSpreadElement(0);
+      }
+    });
+
+    chapterResizeObserverRef.current = observer;
+    if (documentArticleRef.current) {
+      observer.observe(documentArticleRef.current);
+    }
+    for (const el of spreadElementRefs.current.values()) {
+      observer.observe(el);
+    }
+
+    return () => {
+      if (pagedRaf !== undefined) {
+        window.cancelAnimationFrame(pagedRaf);
+      }
+      observer.disconnect();
+      chapterResizeObserverRef.current = null;
+    };
+  }, [measureAllOffsets, measureSpreadElement]);
+
+  const registerDocumentArticle = useCallback((el: HTMLElement | null) => {
+    const prev = documentArticleRef.current;
+    if (prev && prev !== el) {
+      chapterResizeObserverRef.current?.unobserve(prev);
+    }
+    documentArticleRef.current = el;
+    if (el) {
+      chapterResizeObserverRef.current?.observe(el);
+    }
+  }, []);
+
+  const registerSpreadElement = useCallback(
+    (spreadIndex: number, el: HTMLElement | null) => {
+      const prev = spreadElementRefs.current.get(spreadIndex);
+      if (prev && prev !== el) {
+        chapterResizeObserverRef.current?.unobserve(prev);
+        spreadElementRefs.current.delete(spreadIndex);
+      }
+      if (el) {
+        spreadElementRefs.current.set(spreadIndex, el);
+        spreadElementIndexRef.current.set(el, spreadIndex);
+        chapterResizeObserverRef.current?.observe(el);
+        measureSpreadElement(spreadIndex);
+      }
+    },
+    [measureSpreadElement]
+  );
+
+  useEffect(() => {
+    if (!epubDoc) {
+      return;
+    }
+    measuredSpreadHeightsRef.current = {};
+    measuredSpreadLeftsRef.current = [];
+    const frame = window.requestAnimationFrame(() => {
+      measureAllOffsets();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    epubDoc,
+    effectiveReaderMode,
+    chapterSpreads,
+    preferences.columnWidth,
+    preferences.fontSize,
+    preferences.lineHeight,
+    preferences.imageScale,
+    preferences.fontFamily,
+    preferences.pageMargin,
+    preferences.justify,
+    preferences.hyphenate,
+    preferences.dropCap,
+    measureAllOffsets
+  ]);
+
+  useEffect(() => {
+    if (!epubDoc || !isEpub) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      measureAllOffsets();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeChapterIndex, epubDoc, isEpub, measureAllOffsets]);
+
+  const chapterOffsetIndex = useMemo(() => {
+    if (effectiveReaderMode === "paged") {
+      return buildPagedChapterOffsetIndex({
+        chapters,
+        chapterSpreads,
+        measuredLefts: measuredSpreadLeftsRef.current
+      });
+    }
+    const viewportHeight =
+      scrollerRef.current?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 900) || 900;
+    const mergedHeights: Record<string, number> = {
+      ...chapterHeights,
+      ...measuredSpreadHeightsRef.current
+    };
+    return buildScrollChapterOffsetIndex({
+      chapters,
+      chapterSpreads,
+      measuredHeights: mergedHeights,
+      estimateHeight: (index) =>
+        estimateChapterHeight({
+          chapter: chapters[index],
+          preferences,
+          viewportHeight
+        }),
+      headerOffset: documentHeaderOffsetRef.current
+    });
+    // offsetIndexTick participates so freshly measured heights/lefts recompute offsets.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapters, chapterSpreads, chapterHeights, effectiveReaderMode, preferences, offsetIndexTick]);
 
   useReadingFocus({
     scrollerRef,
@@ -287,31 +553,14 @@ export function TextPane({
         ? scroller.scrollWidth - scroller.clientWidth
         : scroller.scrollHeight - scroller.clientHeight;
     const current = effectiveReaderMode === "paged" ? scroller.scrollLeft : scroller.scrollTop;
-    const chapterElements = [...scroller.querySelectorAll<HTMLElement>(".text-chapter")];
-    const scrollerRect = scroller.getBoundingClientRect();
-    const currentChapter = chapterElements
-      .map((chapter) => {
-        const rect = chapter.getBoundingClientRect();
-        const offset =
-          effectiveReaderMode === "paged"
-            ? Math.abs(rect.left - scrollerRect.left)
-            : Math.abs(rect.top - scrollerRect.top);
-        return { chapter, offset };
-      })
-      .sort((a, b) => a.offset - b.offset)[0]?.chapter;
-
-    const chapterOffset = currentChapter
-      ? effectiveReaderMode === "paged"
-        ? Math.max(0, current - currentChapter.offsetLeft)
-        : Math.max(0, current - currentChapter.offsetTop)
-      : undefined;
+    const resolved = resolveChapterAnchor(chapterOffsetIndex, current);
 
     return {
-      chapterId: currentChapter?.id,
-      chapterOffset,
+      chapterId: resolved?.chapterId,
+      chapterOffset: resolved?.chapterOffset,
       percent: max <= 0 ? 0 : current / max
     };
-  }, [effectiveReaderMode]);
+  }, [chapterOffsetIndex, effectiveReaderMode]);
 
   const restoreScrollAnchor = useCallback(
     (anchor?: TextScrollAnchor) => {
@@ -640,6 +889,9 @@ export function TextPane({
     return () => {
       if (progressRafRef.current !== undefined) {
         window.cancelAnimationFrame(progressRafRef.current);
+      }
+      if (offsetMeasureRafRef.current !== undefined) {
+        window.cancelAnimationFrame(offsetMeasureRafRef.current);
       }
 
       anchorNavigationTokenRef.current += 1;
@@ -1179,6 +1431,7 @@ export function TextPane({
       }
     >
       <article
+        ref={registerDocumentArticle}
         className="text-document"
         onClickCapture={handleDocumentClick}
         onMouseOver={isEpub ? handleNoteMouseOver : undefined}
@@ -1186,7 +1439,7 @@ export function TextPane({
       >
         {!isEpub ? <h1>{epubDoc.title}</h1> : null}
         {!isEpub && epubDoc.author ? <p className="reader-author">{epubDoc.author}</p> : null}
-        {chapterSpreads.map((spreadIndices) => {
+        {chapterSpreads.map((spreadIndices, spreadIndex) => {
           const spreadShouldRender =
             !isEpub ||
             spreadIndices.some(
@@ -1195,7 +1448,7 @@ export function TextPane({
                 index === noteTargetChapterIndex ||
                 pinnedNoteChapterIndices.has(index)
             );
-          const renderChapter = (index: number) => {
+          const renderChapter = (index: number, attachSpreadRef: boolean) => {
             const chapter = epubDoc.chapters[index];
             const shouldRenderChapter =
               spreadShouldRender ||
@@ -1213,6 +1466,7 @@ export function TextPane({
             return (
               <section
                 key={chapter.id}
+                ref={attachSpreadRef ? (el) => registerSpreadElement(spreadIndex, el) : undefined}
                 id={chapter.id}
                 data-rendered={shouldRenderChapter ? "true" : "false"}
                 className={`text-chapter${preferences.dropCap && isEpub ? " drop-cap-active" : ""} ${isEpub && !shouldRenderChapter ? "lazy-chapter-placeholder" : ""} ${isEpub && chapter.layout === "fixed" ? "epub-fixed-chapter" : ""} ${isEpub && chapter.layout === "vertical" ? "epub-vertical-chapter" : ""}`}
@@ -1253,13 +1507,17 @@ export function TextPane({
           if (spreadIndices.length === 2) {
             const [a, b] = spreadIndices;
             return (
-              <div key={`spread-${a}`} className={`epub-spread${mangaRtl ? " rtl" : ""}`}>
-                {renderChapter(a)}
-                {renderChapter(b)}
+              <div
+                key={`spread-${a}`}
+                ref={(el) => registerSpreadElement(spreadIndex, el)}
+                className={`epub-spread${mangaRtl ? " rtl" : ""}`}
+              >
+                {renderChapter(a, false)}
+                {renderChapter(b, false)}
               </div>
             );
           }
-          return renderChapter(spreadIndices[0]);
+          return renderChapter(spreadIndices[0], true);
         })}
       </article>
       {curlDir !== null && (
@@ -1304,6 +1562,7 @@ export function TextPane({
         <SelectionMenu
           x={selectionMenu.x}
           y={selectionMenu.y}
+          t={t}
           selectedText={selectionText}
           onHighlight={handleHighlight}
           onCopy={handleCopy}

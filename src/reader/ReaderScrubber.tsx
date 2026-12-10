@@ -8,6 +8,7 @@ interface ReaderScrubberProps {
   toc: TocItem[];
   onSeekChapter: (chapterId: string) => void;
   reduceMotion: boolean;
+  onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }
 
 function flattenToc(items: TocItem[]): TocItem[] {
@@ -42,7 +43,8 @@ export function ReaderScrubber({
   chapters,
   toc,
   onSeekChapter,
-  reduceMotion
+  reduceMotion,
+  onFocusCapture
 }: ReaderScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -171,7 +173,7 @@ export function ReaderScrubber({
   const fillPercent = displayPercent * 100;
 
   return (
-    <div className="reader-scrubber">
+    <div className="reader-scrubber" onFocusCapture={onFocusCapture}>
       <div
         ref={trackRef}
         className="reader-scrubber-track"
@@ -213,6 +215,7 @@ export function ReaderScrubber({
               className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
               style={{ left: `${dotPercent}%` }}
               title={getChapterLabel(chapter, flatToc)}
+              aria-hidden="true"
               onPointerEnter={() => setHoverDotIndex(i)}
               onPointerLeave={() => setHoverDotIndex(undefined)}
               onClick={(e) => {

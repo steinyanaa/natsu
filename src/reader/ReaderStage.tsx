@@ -28,6 +28,7 @@ export function ReaderStage({
   highlights,
   onHighlightSave,
   onHighlightRemove,
+  onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
@@ -42,6 +43,7 @@ export function ReaderStage({
   highlights?: Highlight[];
   onHighlightSave?: (highlight: Highlight) => void;
   onHighlightRemove?: (highlightIds: string[]) => void;
+  onRevealChrome?: () => void;
 }) {
   if (book.format === "txt") {
     return (
@@ -121,6 +123,7 @@ export function ReaderStage({
           jumpRequest={jumpRequest}
           onJumpHandled={onJumpHandled}
           onProgress={onProgress}
+          onRevealChrome={onRevealChrome}
         />
       </Suspense>
     );

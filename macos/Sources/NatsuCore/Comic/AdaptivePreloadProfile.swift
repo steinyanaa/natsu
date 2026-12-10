@@ -1,8 +1,11 @@
 import Foundation
 
-/// Adaptive preload parameters for the comic and PDF lazy pipelines.
-/// Mirrors `src/reader/adaptivePreload.ts:L3-L10`.
-public struct AdaptivePreloadProfile: Equatable, Hashable, Sendable {
+/// Velocity-adaptive preload & retention profile for the comic reader.
+/// Mirrors `src/reader/adaptivePreload.ts:L3-L127`.
+public struct AdaptivePreloadProfile: Equatable, Sendable {
+    /// Scroll velocity threshold (pt/s) above which the fast-scroll profile activates.
+    public static let fastScrollThresholdPtPerSec: Double = 1800.0
+
     public let renderWindow: Int
     public let preloadWindow: Int
     public let retainPages: Int
@@ -27,11 +30,9 @@ public struct AdaptivePreloadProfile: Equatable, Hashable, Sendable {
     }
 }
 
-/// Timestamped scroll offset sample for velocity estimation.
-/// Mirrors `src/reader/adaptivePreload.ts:L12-L15`.
 public struct ScrollVelocitySample: Equatable, Sendable {
     public let position: Double
-    /// Timestamp in milliseconds.
+    /// Timestamp in milliseconds (e.g. monotonic clock ms).
     public let atMs: Double
 
     public init(position: Double, atMs: Double) {
@@ -40,17 +41,17 @@ public struct ScrollVelocitySample: Equatable, Sendable {
     }
 }
 
-/// Velocity-aware preload profile resolver matching `src/reader/adaptivePreload.ts:L17-L127`.
+/// Pure scroll-velocity sampler and adaptive profile resolver.
+/// Mirrors `src/reader/adaptivePreload.ts:L17-L127`.
 public enum AdaptivePreloadEngine {
-    /// Scroll velocity threshold (pt/s or px/s) above which fast-scroll windows engage.
-    public static let fastScrollVelocityThreshold: Double = 1800
-
+    /// Selects normal or fast-scroll preload parameters across `low`, `balanced`, and `high`
+    /// intensity levels, switching at `1800 pt/s`.
     public static func resolveAdaptivePreloadProfile(
-        velocityPxPerSec: Double,
+        velocityPtPerSec: Double,
         intensity: ReaderPreloadIntensity = .balanced
     ) -> AdaptivePreloadProfile {
-        let velocity = velocityPxPerSec.isFinite ? abs(velocityPxPerSec) : 0
-        let fast = velocity >= fastScrollVelocityThreshold
+        let velocity = velocityPtPerSec.isFinite ? abs(velocityPtPerSec) : 0
+        let fast = velocity >= AdaptivePreloadProfile.fastScrollThresholdPtPerSec
 
         switch intensity {
         case .low:
@@ -71,7 +72,6 @@ public enum AdaptivePreloadEngine {
                     pdfRenderWindow: 3,
                     pdfConcurrency: 2
                 )
-
         case .high:
             return fast
                 ? AdaptivePreloadProfile(
@@ -90,7 +90,6 @@ public enum AdaptivePreloadEngine {
                     pdfRenderWindow: 5,
                     pdfConcurrency: 2
                 )
-
         case .balanced:
             return fast
                 ? AdaptivePreloadProfile(
@@ -112,6 +111,8 @@ public enum AdaptivePreloadEngine {
         }
     }
 
+    /// Computes absolute scroll velocity in points per second.
+    /// Mirrors `measureScrollVelocity` in `src/reader/adaptivePreload.ts:L86-L95`.
     public static func measureScrollVelocity(
         previousPosition: Double,
         nextPosition: Double,
@@ -121,10 +122,12 @@ public enum AdaptivePreloadEngine {
         return (abs(nextPosition - previousPosition) / elapsedMs) * 1000.0
     }
 
+    /// Advances a velocity sample pair and returns the measured velocity in pt/s.
+    /// Mirrors `nextScrollVelocitySample` in `src/reader/adaptivePreload.ts:L97-L113`.
     public static func nextScrollVelocitySample(
         previous: ScrollVelocitySample?,
         current: ScrollVelocitySample
-    ) -> (sample: ScrollVelocitySample, velocityPxPerSec: Double) {
+    ) -> (sample: ScrollVelocitySample, velocityPtPerSec: Double) {
         guard let previous else {
             return (current, 0)
         }
@@ -136,7 +139,10 @@ public enum AdaptivePreloadEngine {
         return (current, velocity)
     }
 
-    public static func profilesEqual(_ a: AdaptivePreloadProfile, _ b: AdaptivePreloadProfile) -> Bool {
+    public static func adaptivePreloadProfilesEqual(
+        _ a: AdaptivePreloadProfile,
+        _ b: AdaptivePreloadProfile
+    ) -> Bool {
         a == b
     }
 }

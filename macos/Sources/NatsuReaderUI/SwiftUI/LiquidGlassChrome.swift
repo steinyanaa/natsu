@@ -165,6 +165,7 @@ public struct ReaderLiquidGlassToolbar: View {
     public let isMangaEpub: Bool
     @Binding public var preferences: ReaderPreferences
     @Binding public var pdfManualScale: Double
+    @Binding public var comicManualScale: Double
     @Binding public var showToc: Bool
     public let progressLabel: String
 
@@ -174,6 +175,7 @@ public struct ReaderLiquidGlassToolbar: View {
         isMangaEpub: Bool,
         preferences: Binding<ReaderPreferences>,
         pdfManualScale: Binding<Double>,
+        comicManualScale: Binding<Double> = .constant(1.0),
         showToc: Binding<Bool>,
         progressLabel: String
     ) {
@@ -182,6 +184,7 @@ public struct ReaderLiquidGlassToolbar: View {
         self.isMangaEpub = isMangaEpub
         self._preferences = preferences
         self._pdfManualScale = pdfManualScale
+        self._comicManualScale = comicManualScale
         self._showToc = showToc
         self.progressLabel = progressLabel
     }
@@ -281,7 +284,7 @@ public struct ReaderLiquidGlassToolbar: View {
                 Text("Webtoon").tag(ComicLayout.webtoon)
             }
             .pickerStyle(.segmented)
-            .frame(width: 180)
+            .frame(width: 185)
 
             Picker("Fit", selection: $preferences.comicFit) {
                 Text("Width").tag(ComicFitMode.width)
@@ -295,17 +298,17 @@ public struct ReaderLiquidGlassToolbar: View {
 
             if preferences.comicFit == .manual {
                 Button {
-                    pdfManualScale = ComicLayoutSolver.clampManualScale(pdfManualScale - 0.1)
+                    comicManualScale = ComicLayoutSolver.clampManualScale(comicManualScale - 0.1)
                 } label: {
                     Image(systemName: "minus.magnifyingglass")
                 }
                 .buttonStyle(.borderless)
 
-                Text("\(Int(round(pdfManualScale * 100)))%")
+                Text("\(Int(round(comicManualScale * 100)))%")
                     .font(.caption.monospacedDigit())
 
                 Button {
-                    pdfManualScale = ComicLayoutSolver.clampManualScale(pdfManualScale + 0.1)
+                    comicManualScale = ComicLayoutSolver.clampManualScale(comicManualScale + 0.1)
                 } label: {
                     Image(systemName: "plus.magnifyingglass")
                 }
@@ -326,7 +329,17 @@ public struct ReaderLiquidGlassToolbar: View {
                 Text("Invert").tag(ComicNightFilter.invert)
             }
             .pickerStyle(.menu)
-            .frame(width: 82)
+            .frame(width: 86)
+
+            if preferences.comicLayout == .double {
+                Toggle("Cover Solo", isOn: $preferences.comicCoverSolo)
+                    .toggleStyle(.checkbox)
+            }
+
+            if preferences.comicLayout != .webtoon && preferences.comicFit != .manual {
+                Toggle("Snap", isOn: $preferences.mangaSnapToPage)
+                    .toggleStyle(.checkbox)
+            }
         }
     }
 

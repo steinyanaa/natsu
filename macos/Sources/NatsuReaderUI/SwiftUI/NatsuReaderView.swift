@@ -54,7 +54,8 @@ public struct NatsuReaderView: View {
                 format: format,
                 isMangaEpub: isMangaEpub,
                 preferences: $preferences,
-                pdfManualScale: isComicFormat ? $comicManualScale : $pdfManualScale,
+                pdfManualScale: $pdfManualScale,
+                comicManualScale: $comicManualScale,
                 showToc: $showToc,
                 progressLabel: currentProgressLabel
             )

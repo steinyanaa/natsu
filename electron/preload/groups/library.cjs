@@ -1,4 +1,4 @@
-const { ipcRenderer } = require("electron");
+const { ipcRenderer, webUtils } = require("electron");
 const { IPC_CHANNELS } = require("../../ipc/channels.cjs");
 
 module.exports = {
@@ -22,6 +22,14 @@ module.exports = {
   removeBook: (id) => ipcRenderer.invoke(IPC_CHANNELS.libraryRemoveBook, id),
   removeBooks: (ids) => ipcRenderer.invoke(IPC_CHANNELS.libraryRemoveBooks, ids),
   importByPaths: (paths) => ipcRenderer.invoke(IPC_CHANNELS.libraryImportByPaths, paths),
+  getPathForFile: (file) => {
+    try {
+      const filePath = webUtils.getPathForFile(file);
+      return typeof filePath === "string" ? filePath : "";
+    } catch {
+      return "";
+    }
+  },
   updateBookMeta: (id, patch) => ipcRenderer.invoke(IPC_CHANNELS.libraryUpdateBookMeta, id, patch),
   saveReadingSession: (bookId, session) => ipcRenderer.invoke(IPC_CHANNELS.librarySaveReadingSession, bookId, session),
   exportData: () => ipcRenderer.invoke(IPC_CHANNELS.libraryExportData),

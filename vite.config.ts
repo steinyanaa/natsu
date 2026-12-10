@@ -23,16 +23,7 @@ export default defineConfig({
   build: {
     target: "chrome120",
     sourcemap: "hidden",
-    chunkSizeWarningLimit: 1200,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes("pdfjs-dist")) return "pdfjs";
-          if (id.includes("@zip.js/zip.js")) return "zip";
-          return undefined;
-        }
-      }
-    }
+    chunkSizeWarningLimit: 1200
   },
   worker: {
     format: "es"

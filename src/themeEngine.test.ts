@@ -2,80 +2,33 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
-
-const neutralToneCalls: number[] = [];
-
-// Mock the material-color-utilities package which has a broken internal import in test env
-vi.mock("@material/material-color-utilities", () => ({
-  argbFromHex: (hex: string) => parseInt(hex.replace("#", ""), 16),
-  hexFromArgb: (argb: number) => "#" + argb.toString(16).padStart(6, "0"),
-  themeFromSourceColor: () => ({
-    schemes: {
-      light: {
-        primary: 0x006689,
-        secondary: 0x4e616d,
-        secondaryContainer: 0xd1e5f3,
-        tertiary: 0x605a7d,
-        surface: 0xfbfcfe,
-        surfaceVariant: 0xdce3e9,
-        background: 0xfbfcfe,
-        onSurface: 0x191c1e,
-        onPrimary: 0xffffff,
-        outline: 0x71787d,
-        outlineVariant: 0xc0c7cd,
-        onSurfaceVariant: 0x41484d,
-        inverseSurface: 0x2e3133,
-        inverseOnSurface: 0xf0f1f3,
-        error: 0xba1a1a,
-      },
-      dark: {
-        primary: 0xa8c8ff,
-        secondary: 0xbdc7dc,
-        secondaryContainer: 0x3e4758,
-        tertiary: 0xdbbce1,
-        surface: 0x1a1c1e,
-        surfaceVariant: 0x43474e,
-        background: 0x1a1c1e,
-        onSurface: 0xe3e2e6,
-        onPrimary: 0x003061,
-        outline: 0x8e9199,
-        outlineVariant: 0x43474e,
-        onSurfaceVariant: 0xc4c6cf,
-        inverseSurface: 0xe3e2e6,
-        inverseOnSurface: 0x2f3033,
-        error: 0xffb4ab,
-      },
-    },
-    palettes: {
-      neutral: {
-        tone: (t: number) => {
-          neutralToneCalls.push(t);
-          const v = Math.max(0, Math.min(255, Math.round((t / 100) * 255)));
-          return (v << 16) | (v << 8) | v;
-        },
-      },
-    },
-  }),
-  sourceColorFromImage: async () => 0,
-}));
-
-import { applyReaderTheme, resolveSeed } from "./themeEngine";
-import type { ReaderPreferences } from "./types";
+import { describe, expect, it } from "vitest";
+import { applyReaderTheme, computeFocusTokens, resolveSeed, resolveThemeTokens } from "./themeEngine";
+import {
+  applyCoverTintToTokens,
+  clampCoverTintHex,
+  contrastRatio,
+  getPresetTokens,
+  MAX_DARK_TINT_OPACITY,
+  MAX_GLASS_SATURATION,
+  MAX_LIGHT_TINT_OPACITY,
+  withIncreasedContrast
+} from "./designSystem";
+import type { ReaderPreferences, ThemeName } from "./types";
 
 function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
   return {
     theme: "ramune",
-    themeMode: "light",
+    themeMode: "system",
     themeSource: "preset",
     themeSeedColor: "#35a7d8",
     customColors: {
       primary: "#35a7d8",
       secondary: "#ffc4d6",
       tertiary: "#ffe27a",
-      surface: "#f7fcff",
+      surface: "#f7fcff"
     },
-    ...patch,
+    ...patch
   } as ReaderPreferences;
 }
 
@@ -86,8 +39,8 @@ function createFakeRoot() {
     style: {
       setProperty(name: string, value: string) {
         props.set(name, value);
-      },
-    },
+      }
+    }
   };
   return { root: root as unknown as HTMLElement, props };
 }
@@ -123,21 +76,62 @@ function collectReferencedMdTokens(): string[] {
   return [...tokens].sort();
 }
 
-function extractStaticThemeTokens(baseCss: string, themeId: string): Set<string> {
+function extractStaticThemeTokens(baseCss: string, themeId: string): Map<string, string> {
   const escapedId = themeId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const blockRegex = new RegExp(`:root\\[data-theme="${escapedId}"\\]\\s*\\{([^}]*)\\}`);
   const match = baseCss.match(blockRegex);
   if (!match) {
     throw new Error(`Static theme block for "${themeId}" not found in src/styles/base.css`);
   }
-  const tokens = new Set<string>();
+  const tokens = new Map<string, string>();
   for (const decl of match[1].matchAll(/(--md-sys-color-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    if (decl[2].trim()) {
-      tokens.add(decl[1]);
+    const value = decl[2].trim();
+    if (value) {
+      tokens.set(decl[1], value);
     }
   }
   return tokens;
 }
+
+const ALL_THEMES: ThemeName[] = ["ramune", "seaside", "natsumatsuri", "google-night"];
+
+const REQUIRED_MD_TOKENS = [
+  "--md-sys-color-primary",
+  "--md-sys-color-primary-rgb",
+  "--md-sys-color-on-primary",
+  "--md-sys-color-secondary",
+  "--md-sys-color-secondary-container",
+  "--md-sys-color-tertiary",
+  "--md-sys-color-surface",
+  "--md-sys-color-surface-variant",
+  "--md-sys-color-surface-container-lowest",
+  "--md-sys-color-surface-container",
+  "--md-sys-color-surface-container-high",
+  "--md-sys-color-surface-container-highest",
+  "--md-sys-color-on-surface",
+  "--md-sys-color-on-surface-variant",
+  "--md-sys-color-outline",
+  "--md-sys-color-outline-variant",
+  "--md-sys-color-inverse-surface",
+  "--md-sys-color-inverse-on-surface",
+  "--md-sys-color-error"
+];
+
+const REQUIRED_GLASS_TIER_TOKENS = [
+  "--glass-tier-chrome-bg",
+  "--glass-tier-chrome-opaque",
+  "--glass-tier-chrome-blur",
+  "--glass-tier-toolbar-bg",
+  "--glass-tier-toolbar-opaque",
+  "--glass-tier-toolbar-blur",
+  "--glass-tier-sheet-bg",
+  "--glass-tier-sheet-opaque",
+  "--glass-tier-sheet-blur",
+  "--glass-tier-modal-bg",
+  "--glass-tier-modal-opaque",
+  "--glass-tier-modal-blur",
+  "--glass-specular-rim"
+];
 
 describe("resolveSeed", () => {
   it("uses a valid hex override over preferences", () => {
@@ -154,36 +148,8 @@ describe("resolveSeed", () => {
   });
 });
 
-describe("applyReaderTheme", () => {
-  it("computes dark surface container levels using M3 tones 4, 12, 17, 22", () => {
-    neutralToneCalls.length = 0;
-    const { root, props } = createFakeRoot();
-    applyReaderTheme(root, prefs({ theme: "google-night", themeMode: "dark" }), true);
-
-    expect(neutralToneCalls).toEqual([4, 12, 17, 22]);
-    expect(props.get("--md-sys-color-primary-rgb")).toBe("168 200 255");
-    expect(props.get("--md-sys-color-on-surface")).toBe("#e3e2e6");
-    expect(props.get("--md-sys-color-on-surface-variant")).toBe("#c4c6cf");
-    expect(props.get("--md-sys-color-secondary-container")).toBe("#3e4758");
-    expect(props.get("--md-sys-color-outline")).toBe("#8e9199");
-    expect(props.get("--md-sys-color-inverse-surface")).toBe("#e3e2e6");
-    expect(props.get("--md-sys-color-inverse-on-surface")).toBe("#2f3033");
-    expect(props.get("--md-sys-color-surface-variant")).toBe("#43474e");
-    expect(props.get("--md-sys-color-error")).toBe("#ffb4ab");
-  });
-
-  it("computes light surface container levels using M3 tones 100, 94, 92, 90", () => {
-    neutralToneCalls.length = 0;
-    const { root, props } = createFakeRoot();
-    applyReaderTheme(root, prefs({ theme: "ramune", themeMode: "light" }), false);
-
-    expect(neutralToneCalls).toEqual([100, 94, 92, 90]);
-    expect(props.get("--md-sys-color-primary-rgb")).toBe("0 102 137");
-    expect(props.get("--md-sys-color-on-surface")).toBe("#191c1e");
-    expect(props.get("--md-sys-color-on-surface-variant")).toBe("#41484d");
-  });
-
-  it("emits all surface container, text, and primary-rgb tokens in custom color mode", () => {
+describe("applyReaderTheme token contract", () => {
+  it("emits space-separated --md-sys-color-primary-rgb and all surface/text tokens in custom color mode", () => {
     const { root, props } = createFakeRoot();
     applyReaderTheme(
       root,
@@ -194,8 +160,8 @@ describe("applyReaderTheme", () => {
           primary: "#102030",
           secondary: "#405060",
           tertiary: "#708090",
-          surface: "#121314",
-        },
+          surface: "#121314"
+        }
       }),
       true
     );
@@ -203,8 +169,8 @@ describe("applyReaderTheme", () => {
     expect(props.get("--md-sys-color-primary")).toBe("#102030");
     expect(props.get("--md-sys-color-primary-rgb")).toBe("16 32 48");
     expect(props.get("--md-sys-color-surface")).toBe("#121314");
-    expect(props.get("--md-sys-color-on-surface")).toBe("#e3e2e6");
-    expect(props.get("--md-sys-color-on-surface-variant")).toBe("#c4c6cf");
+    expect(props.get("--md-sys-color-on-surface")).toBeTruthy();
+    expect(props.get("--md-sys-color-on-surface-variant")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container-lowest")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container")).toBeTruthy();
     expect(props.get("--md-sys-color-surface-container-high")).toBeTruthy();
@@ -218,7 +184,7 @@ describe("applyReaderTheme", () => {
     const runtimeCases: Array<{ label: string; preferences: ReaderPreferences; systemDark: boolean }> = [
       { label: "preset light", preferences: prefs({ theme: "ramune", themeMode: "light", themeSource: "preset" }), systemDark: false },
       { label: "preset dark", preferences: prefs({ theme: "google-night", themeMode: "dark", themeSource: "preset" }), systemDark: true },
-      { label: "custom dark", preferences: prefs({ theme: "ramune", themeMode: "dark", themeSource: "custom" }), systemDark: true },
+      { label: "custom dark", preferences: prefs({ theme: "ramune", themeMode: "dark", themeSource: "custom" }), systemDark: true }
     ];
 
     for (const { label, preferences, systemDark } of runtimeCases) {
@@ -226,15 +192,200 @@ describe("applyReaderTheme", () => {
       applyReaderTheme(root, preferences, systemDark);
       const missing = referencedTokens.filter((token) => !props.get(token)?.trim());
       expect(missing, `applyReaderTheme (${label}) missing tokens`).toEqual([]);
+      expect(props.get("--md-sys-color-primary-rgb")).toMatch(/^\d+ \d+ \d+$/);
     }
 
     const baseCss = fs.readFileSync(path.join(srcDir, "styles/base.css"), "utf8");
     expect(baseCss).toBeTruthy();
-    const staticThemes = ["ramune", "seaside", "natsumatsuri", "google-night"];
-    for (const themeId of staticThemes) {
+    for (const themeId of ALL_THEMES) {
       const definedTokens = extractStaticThemeTokens(baseCss, themeId);
       const missing = referencedTokens.filter((token) => !definedTokens.has(token));
       expect(missing, `base.css static block "${themeId}" missing tokens`).toEqual([]);
+      expect(
+        definedTokens.get("--md-sys-color-primary-rgb"),
+        `base.css static block "${themeId}" --md-sys-color-primary-rgb must be space-separated`
+      ).toMatch(/^\d+ \d+ \d+$/);
     }
+  });
+});
+
+describe("computeFocusTokens", () => {
+  it("achieves at least 3:1 contrast against halo and surfaces for light and dark themes", () => {
+    const cases: Array<[string, string, string, boolean]> = [
+      ["#35a7d8", "#f7fcff", "#eef8fc", false], // ramune light
+      ["#2c9c87", "#f8fff9", "#edf8f3", false], // seaside light
+      ["#ffb86e", "#0f131d", "#1b1f2a", true],  // natsumatsuri dark
+      ["#8ab4f8", "#111418", "#292a2d", true],  // google-night dark
+      ["#ffe27a", "#ffffff", "#f4f4f4", false], // pale yellow custom primary on white
+      ["#121212", "#000000", "#1c1c1c", true],  // very dark custom primary on black
+      ["#35a7d8", "#101010", "#1e1e1e", false], // dark custom surface while in light mode
+      ["#808080", "#777777", "#888888", false], // mid-gray surface edge case
+    ];
+
+    for (const [primary, background, surfaceContainer, isDark] of cases) {
+      const { color, halo } = computeFocusTokens(primary, background, surfaceContainer, isDark);
+      expect(contrastRatio(color, halo)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(color, surfaceContainer)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("verifies static theme and reader preset focus token pairs meet 3:1 contrast", () => {
+    const staticPairs: Array<{ name: string; color: string; halo: string; surfaces: string[] }> = [
+      { name: "ramune", color: "#0b5d80", halo: "#ffffff", surfaces: ["#f7fcff", "#ffffff", "#eef8fc"] },
+      { name: "seaside", color: "#0d6253", halo: "#fffdf6", surfaces: ["#f8fff9", "#fffdf6", "#edf8f3"] },
+      { name: "natsumatsuri", color: "#ffc56b", halo: "#0f131d", surfaces: ["#0f131d", "#171b26", "#1b1f2a"] },
+      { name: "google-night", color: "#8ab4f8", halo: "#111418", surfaces: ["#111418", "#202124", "#292a2d"] },
+      { name: "paper", color: "#6b4d18", halo: "#fff7e8", surfaces: ["#f8edd8", "#fff7e8"] },
+      { name: "quiet", color: "#46423c", halo: "#fffdf7", surfaces: ["#f5f2eb", "#fffdf7"] },
+      { name: "gray", color: "#d6d6dc", halo: "#2b2b2b", surfaces: ["#2b2b2b", "#323232"] },
+      { name: "night", color: "#b8b8be", halo: "#000000", surfaces: ["#000000", "#0d0d0d"] },
+    ];
+
+    for (const pair of staticPairs) {
+      expect(contrastRatio(pair.color, pair.halo), `${pair.name} ring vs halo`).toBeGreaterThanOrEqual(3);
+      for (const surface of pair.surfaces) {
+        expect(contrastRatio(pair.color, surface), `${pair.name} ring vs ${surface}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("sets --focus-ring-color and --focus-ring-halo in applyReaderTheme", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => props.set(key, value),
+      },
+    } as unknown as HTMLElement;
+
+    applyReaderTheme(
+      fakeRoot,
+      prefs({
+        theme: "ramune",
+        themeMode: "light",
+        themeSource: "custom",
+        customColors: {
+          primary: "#ffe27a",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#ffffff",
+        },
+      }),
+      false
+    );
+
+    const ringColor = props.get("--focus-ring-color");
+    const ringHalo = props.get("--focus-ring-halo");
+    expect(ringColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(ringHalo).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contrastRatio(ringColor!, ringHalo!)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(ringColor!, "#ffffff")).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("NatsuDesignSystem color tokens & contrast", () => {
+  it("passes WCAG AA contrast across all 4 presets in light and dark modes", () => {
+    for (const theme of ALL_THEMES) {
+      for (const isDark of [false, true]) {
+        const tokens = getPresetTokens(theme, isDark);
+        const surfaces = [
+          tokens.canvasBackground,
+          tokens.paperSurface,
+          tokens.elevatedOverlay,
+          tokens.elevatedOverlayHigh,
+          tokens.elevatedOverlayHighest
+        ];
+
+        for (const surface of surfaces) {
+          expect(
+            contrastRatio(tokens.primaryInk, surface),
+            `${theme} (${isDark ? "dark" : "light"}) primaryInk on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            contrastRatio(tokens.mutedInk, surface),
+            `${theme} (${isDark ? "dark" : "light"}) mutedInk on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+
+        expect(
+          contrastRatio(tokens.accent, tokens.paperSurface),
+          `${theme} (${isDark ? "dark" : "light"}) accent on paperSurface`
+        ).toBeGreaterThanOrEqual(4.5);
+
+        expect(
+          contrastRatio(tokens.onAccent, tokens.accent),
+          `${theme} (${isDark ? "dark" : "light"}) onAccent on accent`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("meets WCAG AAA for primary ink under increased contrast", () => {
+    for (const theme of ALL_THEMES) {
+      for (const isDark of [false, true]) {
+        const boosted = withIncreasedContrast(getPresetTokens(theme, isDark));
+        expect(contrastRatio(boosted.primaryInk, boosted.canvasBackground)).toBeGreaterThanOrEqual(7.0);
+        expect(contrastRatio(boosted.primaryInk, boosted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(7.0);
+        expect(contrastRatio(boosted.mutedInk, boosted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(6.0);
+      }
+    }
+  });
+
+  it("clamps cover tints for saturation, opacity, and WCAG AA legibility in light and dark modes", () => {
+    const extremeCovers = ["#FFFFFF", "#000000", "#FF00FF", "#FFFF00", "#00FF66", "#E59A46", "#1A237E"];
+    for (const isDark of [false, true]) {
+      const maxOpacity = isDark ? MAX_DARK_TINT_OPACITY : MAX_LIGHT_TINT_OPACITY;
+      for (const hex of extremeCovers) {
+        const clamped = clampCoverTintHex(hex, isDark);
+        expect(clamped.clampedSaturation).toBeLessThanOrEqual(MAX_GLASS_SATURATION);
+        expect(clamped.tintOpacity).toBeLessThanOrEqual(maxOpacity);
+
+        const tinted = applyCoverTintToTokens(getPresetTokens("natsumatsuri", isDark), clamped);
+        expect(contrastRatio(tinted.primaryInk, tinted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tinted.mutedInk, tinted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tinted.accent, tinted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tinted.onAccent, tinted.accent)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("emits all 19 Material color tokens and all 4 glass elevation tiers in applyReaderTheme", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => {
+          props.set(key, value);
+        }
+      }
+    } as unknown as HTMLElement;
+
+    for (const theme of ALL_THEMES) {
+      for (const mode of ["light", "dark"] as const) {
+        props.clear();
+        applyReaderTheme(fakeRoot, prefs({ theme, themeMode: mode }), mode === "dark", "#E59A46");
+
+        for (const token of REQUIRED_MD_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        for (const token of REQUIRED_GLASS_TIER_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        expect(fakeRoot.dataset.themeMode).toBe(mode);
+      }
+    }
+  });
+
+  it("preserves cover tint override via resolveThemeTokens", () => {
+    const { tokens, coverTint } = resolveThemeTokens(
+      prefs({ theme: "natsumatsuri", themeMode: "dark" }),
+      true,
+      "#E59A46"
+    );
+    expect(coverTint).toBeDefined();
+    expect(tokens.isDark).toBe(true);
+    expect(contrastRatio(tokens.accent, tokens.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
   });
 });

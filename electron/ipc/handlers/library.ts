@@ -6,6 +6,7 @@ import { supportedExtensions } from "../../services/bookFormats.js";
 import {
   getStore,
   bookToClient,
+  booksToClient,
   updateBook
 } from "../../services/store.js";
 import {
@@ -35,7 +36,7 @@ import type {
 
 export function registerLibraryHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.libraryListBooks, () => {
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryImportBooks, async () => {
@@ -175,7 +176,7 @@ export function registerLibraryHandlers(): void {
       books.filter((item) => item.id !== id)
     );
 
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   // 批量删除
@@ -194,7 +195,7 @@ export function registerLibraryHandlers(): void {
       }
     }
     getStore().set("books", books.filter((b) => !idSet.has(b.id)));
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   // 拖放导入（路径列表直接导入）

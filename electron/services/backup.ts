@@ -3,9 +3,10 @@ import type {
   BookRecord,
   Collection,
   LibraryBackupPayload,
-  ReaderPreferences
+  ReaderPreferences,
+  ReadingSession
 } from "../ipc/types.js";
-import { getSessions, mergeSessions, setSessions } from "./sessions.js";
+import { getAllSessions, mergeSessions, setAllSessions } from "./sessions.js";
 import {
   defaultPreferences,
   getStore,
@@ -88,13 +89,14 @@ export function mergeCollections(
  * and includes `preferences` and `collections`.
  */
 export function buildBackupPayload(): LibraryBackupPayload {
+  const sessionsByBook = getAllSessions();
   const books: BackupBookRecord[] = getStore()
     .get("books", [])
     .map((book) => {
       const { filePath: _fp, ...rest } = book;
       return {
         ...rest,
-        readingSessions: getSessions(book.id)
+        readingSessions: sessionsByBook.get(book.id) ?? []
       };
     });
   const preferences = getStore().get("preferences");
@@ -118,6 +120,8 @@ export function importBackupPayload(parsed: RawBackupPayload | null | undefined)
 
   const existing = getStore().get("books", []);
   const existingByHash = new Map(existing.map((b) => [b.hash, b]));
+  let sessionsByBook: Map<string, ReadingSession[]> | undefined;
+  let sessionsDirty = false;
 
   for (const imported of parsed.books) {
     if (!imported || !imported.hash || !imported.id) continue;
@@ -134,10 +138,19 @@ export function importBackupPayload(parsed: RawBackupPayload | null | undefined)
       existingByHash.set(match.hash, merged);
 
       if (imported.readingSessions && imported.readingSessions.length) {
-        const next = mergeSessions(getSessions(match.id), imported.readingSessions);
-        setSessions(match.id, next);
+        sessionsByBook ??= getAllSessions();
+        const current = sessionsByBook.get(match.id) ?? [];
+        const next = mergeSessions(current, imported.readingSessions);
+        if (next.length !== current.length || next.some((s, i) => s !== current[i])) {
+          sessionsByBook.set(match.id, next);
+          sessionsDirty = true;
+        }
       }
     }
+  }
+
+  if (sessionsDirty && sessionsByBook) {
+    setAllSessions(sessionsByBook);
   }
 
   getStore().set("books", [...existingByHash.values()]);

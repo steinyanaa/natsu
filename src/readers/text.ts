@@ -15,12 +15,25 @@ function decodeWith(label: string, bytes: Uint8Array): string {
   return new TextDecoder(label, { fatal: false }).decode(bytes);
 }
 
+const REPLACEMENT_FALLBACK_THRESHOLD = 0.01;
+
 function replacementScore(text: string): number {
   if (!text.length) {
     return 1;
   }
 
-  const replacements = [...text].filter((char) => char === "\uFFFD").length;
+  const thresholdCount = text.length * REPLACEMENT_FALLBACK_THRESHOLD;
+  let replacements = 0;
+
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 0xfffd) {
+      replacements += 1;
+      if (replacements >= thresholdCount) {
+        return replacements / text.length;
+      }
+    }
+  }
+
   return replacements / text.length;
 }
 
@@ -28,20 +41,20 @@ export function decodeText(bytes: ArrayBuffer): string {
   const data = new Uint8Array(bytes);
 
   if (data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) {
-    return decodeWith("utf-8", data.slice(3));
+    return decodeWith("utf-8", data.subarray(3));
   }
 
   if (data[0] === 0xff && data[1] === 0xfe) {
-    return decodeWith("utf-16le", data.slice(2));
+    return decodeWith("utf-16le", data.subarray(2));
   }
 
   if (data[0] === 0xfe && data[1] === 0xff) {
-    return decodeWith("utf-16be", data.slice(2));
+    return decodeWith("utf-16be", data.subarray(2));
   }
 
   const utf8 = decodeWith("utf-8", data);
 
-  if (replacementScore(utf8) < 0.01) {
+  if (replacementScore(utf8) < REPLACEMENT_FALLBACK_THRESHOLD) {
     return utf8;
   }
 

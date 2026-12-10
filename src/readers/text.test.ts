@@ -32,6 +32,85 @@ describe("decodeText", () => {
     // "你好" encoded in GB18030: C4 E3 BA C3 — invalid as UTF-8
     expect(decodeText(bytes(0xc4, 0xe3, 0xba, 0xc3))).toBe("你好");
   });
+
+  it("handles empty and short buffers without out-of-bounds errors", () => {
+    expect(decodeText(bytes())).toBe("");
+    expect(decodeText(bytes(0x61))).toBe("a");
+    expect(decodeText(bytes(0x68, 0x69))).toBe("hi");
+  });
+
+  it("returns empty string for BOM-only buffers", () => {
+    expect(decodeText(bytes(0xef, 0xbb, 0xbf))).toBe("");
+    expect(decodeText(bytes(0xff, 0xfe))).toBe("");
+    expect(decodeText(bytes(0xfe, 0xff))).toBe("");
+  });
+
+  it("strips BOMs on multi-byte UTF-8, UTF-16LE, and UTF-16BE inputs without mutating the buffer", () => {
+    const utf8Payload = new TextEncoder().encode("你好世界");
+    const utf8WithBom = new Uint8Array(utf8Payload.length + 3);
+    utf8WithBom.set([0xef, 0xbb, 0xbf], 0);
+    utf8WithBom.set(utf8Payload, 3);
+    const utf8Snapshot = new Uint8Array(utf8WithBom);
+
+    expect(decodeText(utf8WithBom.buffer)).toBe("你好世界");
+    expect(Array.from(utf8WithBom)).toEqual(Array.from(utf8Snapshot));
+
+    // "世界" (U+4E16, U+754C) in UTF-16LE and UTF-16BE
+    const utf16le = new Uint8Array([0xff, 0xfe, 0x16, 0x4e, 0x4c, 0x75]);
+    const utf16leSnapshot = new Uint8Array(utf16le);
+    expect(decodeText(utf16le.buffer)).toBe("世界");
+    expect(Array.from(utf16le)).toEqual(Array.from(utf16leSnapshot));
+
+    const utf16be = new Uint8Array([0xfe, 0xff, 0x4e, 0x16, 0x75, 0x4c]);
+    const utf16beSnapshot = new Uint8Array(utf16be);
+    expect(decodeText(utf16be.buffer)).toBe("世界");
+    expect(Array.from(utf16be)).toEqual(Array.from(utf16beSnapshot));
+  });
+
+  it("respects the 0.01 replacement score boundary for gb18030 fallback", () => {
+    // 0xC4 0xE3 is GB18030 for "你", and decodes to two U+FFFD chars in UTF-8.
+    // Below 0.01: 199 'a' + 2 U+FFFD => 2 / 201 < 0.01 => keep UTF-8 result.
+    const belowThreshold = new Uint8Array(201);
+    belowThreshold.fill(0x61, 0, 199);
+    belowThreshold[199] = 0xc4;
+    belowThreshold[200] = 0xe3;
+    expect(decodeText(belowThreshold.buffer)).toBe(`${"a".repeat(199)}\uFFFD\uFFFD`);
+
+    // At 0.01: 198 'a' + 2 U+FFFD => 2 / 200 === 0.01 => fall back to GB18030.
+    const atThreshold = new Uint8Array(200);
+    atThreshold.fill(0x61, 0, 198);
+    atThreshold[198] = 0xc4;
+    atThreshold[199] = 0xe3;
+    expect(decodeText(atThreshold.buffer)).toBe(`${"a".repeat(198)}你`);
+  });
+
+  it("decodes UTF-8 text containing surrogate pairs accurately", () => {
+    const sample = "序章 😀 𠀀 旅途继续 🚀";
+    expect(decodeText(utf8(sample))).toBe(sample);
+  });
+
+  it("decodes a large UTF-8 buffer with exact output and preserves ArrayBuffer immutability", () => {
+    const chunk = "第一章 江南烟雨\n春风拂过青石板路，远山如黛。\n\n";
+    const expected = chunk.repeat(4000);
+    const encoded = new TextEncoder().encode(expected);
+    const buffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
+    const before = new Uint8Array(buffer).slice();
+
+    const decoded = decodeText(buffer);
+    expect(decoded).toBe(expected);
+    const after = new Uint8Array(buffer);
+    expect(after.length).toBe(before.length);
+    expect(after.every((value, index) => value === before[index])).toBe(true);
+
+    // Also verify large BOM-prefixed UTF-8 buffer remains immutable with subarray
+    const withBom = new Uint8Array(before.length + 3);
+    withBom.set([0xef, 0xbb, 0xbf], 0);
+    withBom.set(before, 3);
+    const bomSnapshot = withBom.slice();
+
+    expect(decodeText(withBom.buffer)).toBe(expected);
+    expect(withBom.every((value, index) => value === bomSnapshot[index])).toBe(true);
+  });
 });
 
 describe("parseTxtDocument", () => {

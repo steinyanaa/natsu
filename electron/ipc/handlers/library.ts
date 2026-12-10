@@ -6,6 +6,7 @@ import { supportedExtensions } from "../../services/bookFormats.js";
 import {
   getStore,
   bookToClient,
+  booksToClient,
   updateBook
 } from "../../services/store.js";
 import {
@@ -35,7 +36,7 @@ import type {
 
 export function registerLibraryHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.libraryListBooks, () => {
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryImportBooks, async () => {
@@ -155,8 +156,9 @@ export function registerLibraryHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryRemoveBook, async (_event, id: string) => {
-    const books = getStore().get("books", []);
-    const book = books.find((item) => item.id === id);
+    const book = getStore()
+      .get("books", [])
+      .find((item) => item.id === id);
 
     if (book) {
       try {
@@ -170,31 +172,32 @@ export function registerLibraryHandlers(): void {
       await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
     }
 
-    getStore().set(
-      "books",
-      books.filter((item) => item.id !== id)
-    );
+    const latestBooks = getStore().get("books", []);
+    const nextBooks = latestBooks.filter((item) => item.id !== id);
+    getStore().set("books", nextBooks);
 
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(nextBooks);
   });
 
   // 批量删除
   ipcMain.handle(IPC_CHANNELS.libraryRemoveBooks, async (_event, ids: string[]) => {
     const idSet = new Set<string>(ids);
-    const books = getStore().get("books", []);
-    for (const book of books) {
-      if (idSet.has(book.id)) {
-        try {
-          await fs.rm(book.filePath);
-        } catch {
-          await recordOrphan(book.filePath);
-        }
-        // Cover deletion failing is non-fatal — ignore.
-        await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
+    const targets = getStore()
+      .get("books", [])
+      .filter((book) => idSet.has(book.id));
+    for (const book of targets) {
+      try {
+        await fs.rm(book.filePath);
+      } catch {
+        await recordOrphan(book.filePath);
       }
+      // Cover deletion failing is non-fatal — ignore.
+      await fs.rm(coverPathFor(book.id), { force: true }).catch(() => {});
     }
-    getStore().set("books", books.filter((b) => !idSet.has(b.id)));
-    return getStore().get("books", []).map(bookToClient);
+    const latestBooks = getStore().get("books", []);
+    const nextBooks = latestBooks.filter((b) => !idSet.has(b.id));
+    getStore().set("books", nextBooks);
+    return booksToClient(nextBooks);
   });
 
   // 拖放导入（路径列表直接导入）

@@ -1,13 +1,16 @@
 import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type * as React from "react";
+import { IconButton } from "../components/IconButton";
+import type { createTranslator } from "../i18n";
 import { splitSentences } from "./tts";
 
 export function TTSBar({
   text,
+  t,
   onClose,
 }: {
   text: string;
+  t: ReturnType<typeof createTranslator>;
   onClose: () => void;
 }) {
   // SpeechSynthesis not available — bail out
@@ -66,19 +69,34 @@ export function TTSBar({
   };
 
   return (
-    <div className="tts-bar">
-      <button className="icon-button pressable" onClick={() => speakFrom(Math.max(0, currentIndex - 1))}>
+    <div className="tts-bar" role="region" aria-label={t("ttsControls")}>
+      <IconButton
+        className="icon-button pressable"
+        label={t("ttsPreviousSentence")}
+        onClick={() => speakFrom(Math.max(0, currentIndex - 1))}
+      >
         <SkipBack size={16} />
-      </button>
-      <button className="tts-play-btn pressable" onClick={togglePlay}>
+      </IconButton>
+      <IconButton
+        className="tts-play-btn pressable"
+        label={playing ? t("ttsPause") : t("ttsPlay")}
+        pressed={playing}
+        onClick={togglePlay}
+      >
         {playing ? <Pause size={18} /> : <Play size={18} />}
-      </button>
-      <button className="icon-button pressable" onClick={() => speakFrom(currentIndex + 1)}>
+      </IconButton>
+      <IconButton
+        className="icon-button pressable"
+        label={t("ttsNextSentence")}
+        onClick={() => speakFrom(currentIndex + 1)}
+      >
         <SkipForward size={16} />
-      </button>
+      </IconButton>
 
       <select
         className="tts-rate-select"
+        aria-label={t("ttsRate")}
+        title={t("ttsRate")}
         value={rate}
         onChange={(e) => { setRate(Number(e.target.value)); synthRef.current.cancel(); setPlaying(false); }}
       >
@@ -90,6 +108,8 @@ export function TTSBar({
       {voices.length > 1 && (
         <select
           className="tts-voice-select"
+          aria-label={t("ttsVoice")}
+          title={t("ttsVoice")}
           value={voiceIndex}
           onChange={(e) => { setVoiceIndex(Number(e.target.value)); synthRef.current.cancel(); setPlaying(false); }}
         >
@@ -103,9 +123,13 @@ export function TTSBar({
         {sentences.current.length > 0 ? `${currentIndex + 1} / ${sentences.current.length}` : ""}
       </span>
 
-      <button className="icon-button pressable" onClick={() => { synthRef.current.cancel(); onClose(); }}>
+      <IconButton
+        className="icon-button pressable"
+        label={t("ttsClose")}
+        onClick={() => { synthRef.current.cancel(); onClose(); }}
+      >
         <X size={16} />
-      </button>
+      </IconButton>
     </div>
   );
 }

@@ -13,12 +13,6 @@ export function ViewMorph({
   return (
     <div className={`view-morph ${value}`}>
       <span className="view-morph-indicator" aria-hidden="true" />
-      <span className={`morph-lines ${value}`} aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
       <button
         aria-label={t("grid")}
         aria-pressed={value === "grid"}

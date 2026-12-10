@@ -1,5 +1,6 @@
 import { ArrowLeft, Bookmark, BookmarkCheck, Keyboard, MoreVertical, PanelLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { TextInputDialog } from "../components/TextInputDialog";
 import { createTranslator } from "../i18n";
@@ -582,14 +583,25 @@ export function ReaderScreen({
           style={{ opacity: 1 - preferences.brightness }}
         />
       )}
-      <header className="reader-toolbar" aria-label="阅读工具栏" onFocusCapture={handleToolbarFocus}>
+      <header
+        className="reader-toolbar"
+        aria-label="阅读工具栏"
+        inert={Boolean(preferences.immersive)}
+        onFocusCapture={handleToolbarFocus}
+      >
         <button className="soft-button pressable reader-back-btn" onClick={handleBack}>
           <ArrowLeft size={18} />
           <span>{t("back")}</span>
         </button>
-        <button className="icon-button pressable" onClick={() => setTocOpen((value) => !value)} title={t("contents")} aria-label={t("contents")}>
+        <IconButton
+          className="icon-button pressable"
+          onClick={() => setTocOpen((value) => !value)}
+          label={t("contents")}
+          expanded={tocOpen}
+          controls="reader-toc-panel"
+        >
           <PanelLeft size={18} />
-        </button>
+        </IconButton>
         <div className="reader-title">
           <span className="format-chip">{book.format.toUpperCase()}</span>
           <strong>{book.title}</strong>
@@ -611,45 +623,46 @@ export function ReaderScreen({
           <span className="reader-session-time">已读 {sessionMinutes} 分</span>
         )}
         <div className="reader-toolbar-secondary">
-          <button
+          <IconButton
             className="icon-button pressable"
             onClick={openTts}
-            title={t("readAloud")}
-            aria-label={t("readAloud")}
+            label={t("readAloud")}
+            expanded={ttsOpen}
           >
             <Volume2 size={18} />
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             className="icon-button pressable"
             onClick={autoScroll.toggle}
-            title={autoScroll.running ? `${t("pauseAutoScroll")} (空格)` : `${t("autoScroll")} (空格)`}
-            aria-label={t("autoScroll")}
+            label={autoScroll.running ? t("pauseAutoScroll") : t("autoScroll")}
+            title={autoScroll.running ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
+            pressed={autoScroll.running}
           >
             {autoScroll.running ? <Pause size={18} /> : <Play size={18} />}
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
             onClick={() => onPreferencesChange({ readingFocus: !preferences.readingFocus })}
-            title={preferences.readingFocus ? "关闭阅读焦点" : "开启阅读焦点"}
-            aria-label={t("readingFocus")}
-            aria-pressed={preferences.readingFocus}
+            label={t("readingFocus")}
+            pressed={preferences.readingFocus}
             disabled={!supportsReadingFocus}
           >
-            <span className="reader-focus-icon" aria-hidden="true">◎</span>
-          </button>
-          <button
+            <span className="reader-focus-icon">◎</span>
+          </IconButton>
+          <IconButton
             className="icon-button pressable"
             onClick={() => setKeymapOpen((v) => !v)}
-            title={`${t("shortcuts")} (?)`}
-            aria-label={t("shortcuts")}
+            label={t("keyboardShortcuts")}
+            title={`${t("keyboardShortcuts")} (?)`}
+            expanded={keymapOpen}
           >
             <span style={{ fontWeight: 900, fontSize: 14, lineHeight: 1 }}>?</span>
-          </button>
+          </IconButton>
         </div>
-        <button className="icon-button pressable bookmark-pop" onClick={addBookmark} title={t("addBookmark")} aria-label={t("addBookmark")}>
+        <IconButton className="icon-button pressable bookmark-pop" onClick={addBookmark} label={t("addBookmark")}>
           {book.bookmarks.length ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           className="icon-button pressable"
           onPointerEnter={() => void loadSettingsPanel()}
           onFocus={() => void loadSettingsPanel()}
@@ -657,11 +670,12 @@ export function ReaderScreen({
             setOverflowOpen(false);
             toggleSettings();
           }}
-          title={t("settings")}
-          aria-label={t("settings")}
+          label={t("settings")}
+          expanded={settingsOpen}
+          controls={settingsMounted ? "settings-panel" : undefined}
         >
           <SlidersHorizontal size={18} />
-        </button>
+        </IconButton>
         <div className="reader-toolbar-overflow" ref={overflowRef}>
           <button
             type="button"
@@ -725,7 +739,7 @@ export function ReaderScreen({
                 }}
               >
                 <Keyboard size={16} />
-                <span>{t("shortcuts")}</span>
+                <span>{t("keyboardShortcuts")}</span>
               </button>
             </div>
           ) : null}
@@ -734,7 +748,7 @@ export function ReaderScreen({
       {keymapOpen && <KeymapHint onClose={() => setKeymapOpen(false)} />}
 
       <section className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}>
-        <aside className="toc-panel" aria-hidden={!tocOpen}>
+        <aside id="reader-toc-panel" className="toc-panel" aria-hidden={!tocOpen}>
           <SegmentedControl
             value={panelTab}
             options={[
@@ -761,6 +775,7 @@ export function ReaderScreen({
               </button>
               <NotesPanel
                 highlights={book.highlights ?? []}
+                t={t}
                 onRemove={removeHighlights}
               />
             </div>
@@ -799,7 +814,9 @@ export function ReaderScreen({
         {pomodoroAlert && (
           <div className="pomodoro-alert">
             <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
-            <button className="icon-button pressable" onClick={dismissPomodoroAlert} aria-label="关闭">×</button>
+            <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
+              ×
+            </IconButton>
           </div>
         )}
 
@@ -827,6 +844,7 @@ export function ReaderScreen({
         {ttsOpen && (
           <TTSBar
             text={ttsText}
+            t={t}
             onClose={() => setTtsOpen(false)}
           />
         )}
@@ -838,6 +856,7 @@ export function ReaderScreen({
             toc={toc}
             onSeekChapter={handleScrubberSeek}
             reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
+            onFocusCapture={handleToolbarFocus}
           />
         )}
       </div>

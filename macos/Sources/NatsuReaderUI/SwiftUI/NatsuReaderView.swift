@@ -35,13 +35,13 @@ public struct NatsuReaderView: View {
         self.onProgress = onProgress
     }
 
+    private var isComicFormat: Bool {
+        format.category == .comic
+    }
+
     private var isMangaEpub: Bool {
         guard let doc = parsedDocument else { return false }
         return MangaEpubLayoutEngine.isMangaEpub(document: doc)
-    }
-
-    private var isComicArchive: Bool {
-        format.category == .comic
     }
 
     public var body: some View {
@@ -54,7 +54,8 @@ public struct NatsuReaderView: View {
                 format: format,
                 isMangaEpub: isMangaEpub,
                 preferences: $preferences,
-                pdfManualScale: isComicArchive ? $comicManualScale : $pdfManualScale,
+                pdfManualScale: $pdfManualScale,
+                comicManualScale: $comicManualScale,
                 showToc: $showToc,
                 progressLabel: currentProgressLabel
             )
@@ -114,23 +115,23 @@ public struct NatsuReaderView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text(loadError)
             )
-        } else if format == .pdf {
-            PdfReaderView(
+        } else if isComicFormat {
+            ComicReaderView(
                 fileURL: fileURL,
-                fitMode: preferences.comicFit,
-                manualScale: pdfManualScale,
+                format: format,
+                preferences: $preferences,
+                manualScale: $comicManualScale,
                 initialProgress: savedProgress,
                 onProgress: { progress in
                     currentProgressLabel = progress.label ?? "\(Int(round(progress.percent * 100)))%"
                     onProgress(progress)
                 }
             )
-        } else if isComicArchive {
-            ComicReaderView(
+        } else if format == .pdf {
+            PdfReaderView(
                 fileURL: fileURL,
-                format: format,
-                preferences: preferences,
-                manualScale: comicManualScale,
+                fitMode: preferences.comicFit,
+                manualScale: pdfManualScale,
                 initialProgress: savedProgress,
                 onProgress: { progress in
                     currentProgressLabel = progress.label ?? "\(Int(round(progress.percent * 100)))%"
@@ -193,7 +194,7 @@ public struct NatsuReaderView: View {
         noteOverlay = nil
         pinnedNotes = []
 
-        guard format != .pdf, !isComicArchive else { return }
+        guard format != .pdf && !isComicFormat else { return }
 
         do {
             switch format {

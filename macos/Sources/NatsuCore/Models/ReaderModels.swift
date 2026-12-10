@@ -387,15 +387,3 @@ public struct PdfScrollAnchor: Equatable, Sendable {
         self.percent = max(0, min(1, percent))
     }
 }
-
-public struct ComicScrollAnchor: Equatable, Sendable {
-    public let pageIndex: Int
-    public let pageOffset: Double
-    public let percent: Double
-
-    public init(pageIndex: Int, pageOffset: Double, percent: Double) {
-        self.pageIndex = max(0, pageIndex)
-        self.pageOffset = max(0, pageOffset)
-        self.percent = max(0, min(1, percent))
-    }
-}

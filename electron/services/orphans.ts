@@ -2,6 +2,7 @@ import { app } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { log } from "./logger.js";
+import { getStore } from "./store.js";
 
 // Tracks book files that failed to delete (e.g. locked on Windows because the
 // file is still open in a reader). The DB record is removed regardless, so the
@@ -10,6 +11,11 @@ import { log } from "./logger.js";
 
 function orphansFile(): string {
   return path.join(app.getPath("userData"), "orphans.json");
+}
+
+function normalizeOrphanPath(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
 }
 
 async function readOrphans(): Promise<string[]> {
@@ -37,7 +43,8 @@ async function writeOrphans(paths: string[]): Promise<void> {
 export async function recordOrphan(filePath: string): Promise<void> {
   try {
     const current = await readOrphans();
-    if (current.includes(filePath)) return;
+    const target = normalizeOrphanPath(filePath);
+    if (current.some((entry) => normalizeOrphanPath(entry) === target)) return;
     current.push(filePath);
     await writeOrphans(current);
     log.warn("orphans: recorded undeletable file for later sweep", filePath);
@@ -46,15 +53,47 @@ export async function recordOrphan(filePath: string): Promise<void> {
   }
 }
 
+// Remove any recorded orphan entries matching filePath (e.g. when a book is
+// re-imported to the same deterministic SHA-256 path). Best-effort: never throws.
+export async function clearOrphan(filePath: string): Promise<void> {
+  try {
+    const current = await readOrphans();
+    if (current.length === 0) return;
+
+    const target = normalizeOrphanPath(filePath);
+    const remaining = current.filter((entry) => normalizeOrphanPath(entry) !== target);
+    if (remaining.length === current.length) return;
+
+    await writeOrphans(remaining);
+    log.info("orphans: cleared orphan entry for active file", filePath);
+  } catch (error) {
+    log.error("orphans: failed to clear orphan", filePath, error);
+  }
+}
+
 // Retry deleting any recorded orphan paths; drop the ones that succeed (or no
-// longer exist). Best-effort: never throws.
+// longer exist), and never delete files referenced by an active library record.
+// Best-effort: never throws.
 export async function sweepOrphans(): Promise<void> {
   try {
     const current = await readOrphans();
     if (current.length === 0) return;
 
+    const activePaths = new Set(
+      getStore()
+        .get("books", [])
+        .map((book) => book.filePath)
+        .filter((filePath): filePath is string => typeof filePath === "string")
+        .map((filePath) => normalizeOrphanPath(filePath))
+    );
+
     const remaining: string[] = [];
     for (const filePath of current) {
+      if (activePaths.has(normalizeOrphanPath(filePath))) {
+        log.info("orphans: skipping active library file and dropping stale entry", filePath);
+        continue;
+      }
+
       try {
         await fs.rm(filePath);
         log.info("orphans: swept orphaned file", filePath);

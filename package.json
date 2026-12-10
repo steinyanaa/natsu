@@ -55,7 +55,6 @@
   "dependencies": {
     "@lingo-reader/mobi-parser": "^0.4.6",
     "@material/material-color-utilities": "^0.4.0",
-    "@material/web": "^2.4.1",
     "@zip.js/zip.js": "^2.8.26",
     "electron-store": "^11.0.2",
     "lucide-react": "^1.11.0",

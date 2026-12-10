@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { editableEventTarget } from "./utils";
 
 export type AutoScrollAxis = "x" | "y";
 
@@ -49,8 +50,64 @@ export function applyAutoScrollStep(
   return scroller.scrollTop !== before;
 }
 
+export interface AutoScrollInterruptEventLike {
+  type: string;
+  key?: string;
+  target?: EventTarget | null;
+}
+
+interface ClosestCapableTarget {
+  closest?: (selector: string) => unknown;
+  parentElement?: ClosestCapableTarget | null;
+}
+
+function targetMatchesSelector(target: EventTarget | null | undefined, selector: string): boolean {
+  if (!target || typeof target !== "object") {
+    return false;
+  }
+
+  const candidate = target as ClosestCapableTarget;
+  if (typeof candidate.closest === "function") {
+    return Boolean(candidate.closest(selector));
+  }
+
+  if (candidate.parentElement && typeof candidate.parentElement.closest === "function") {
+    return Boolean(candidate.parentElement.closest(selector));
+  }
+
+  return false;
+}
+
 export function isAutoScrollInterruptEvent(type: string): boolean {
   return type === "wheel" || type === "keydown" || type === "pointerdown" || type === "touchstart";
+}
+
+export function shouldInterruptAutoScroll(event: AutoScrollInterruptEventLike): boolean {
+  if (!isAutoScrollInterruptEvent(event.type)) {
+    return false;
+  }
+
+  if (event.type === "keydown") {
+    if (event.key === " " || event.key === "," || event.key === ".") {
+      return false;
+    }
+
+    if (editableEventTarget(event.target ?? null)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  if (event.type === "pointerdown" || event.type === "touchstart") {
+    if (targetMatchesSelector(event.target, "[data-auto-scroll-control='true']")) {
+      return false;
+    }
+
+    return true;
+  }
+
+  return true;
 }
 
 export function useAutoScroll(
@@ -87,7 +144,7 @@ export function useAutoScroll(
     };
     raf = requestAnimationFrame(step);
     const stopOnUserInput = (event: Event) => {
-      if (isAutoScrollInterruptEvent(event.type)) {
+      if (shouldInterruptAutoScroll(event)) {
         setRunning(false);
       }
     };

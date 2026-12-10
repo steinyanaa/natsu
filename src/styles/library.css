@@ -382,8 +382,8 @@
 }
 
 .book-shelf.grid .book-actions .icon-button {
-  background: rgb(255 255 255 / 76%);
-  color: #20313a;
+  background: color-mix(in oklab, var(--md-sys-color-surface) 84%, transparent);
+  color: var(--reader-ink);
   backdrop-filter: blur(14px);
 }
 

@@ -373,7 +373,7 @@
 }
 
 .source-test-report.fail .source-test-summary {
-  background: color-mix(in oklab, #ff8a80 16%, transparent);
+  background: color-mix(in oklab, var(--reader-danger) 16%, transparent);
 }
 
 .source-test-summary strong {
@@ -450,8 +450,8 @@
 }
 
 .source-test-item.fail header span,
-.source-test-reason {
-  color: #ff8a80 !important;
+.source-test-item .source-test-reason {
+  color: var(--reader-danger);
 }
 
 .source-kind-list {

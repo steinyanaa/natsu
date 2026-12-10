@@ -49,7 +49,15 @@ const REQUIRED_MD_TOKENS = [
   "--md-sys-color-outline-variant",
   "--md-sys-color-inverse-surface",
   "--md-sys-color-inverse-on-surface",
-  "--md-sys-color-error"
+  "--md-sys-color-error",
+  "--md-sys-color-on-error"
+];
+
+const REQUIRED_SEMANTIC_STATUS_TOKENS = [
+  "--reader-danger",
+  "--reader-streak",
+  "--segmented-indicator-bg",
+  "--segmented-indicator-shadow"
 ];
 
 const REQUIRED_GLASS_TIER_TOKENS = [
@@ -106,7 +114,28 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
             contrastRatio(tokens.mutedInk, surface),
             `${theme} (${isDark ? "dark" : "light"}) mutedInk on ${surface}`
           ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            contrastRatio(tokens.streak, surface),
+            `${theme} (${isDark ? "dark" : "light"}) streak on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            contrastRatio(tokens.error, surface),
+            `${theme} (${isDark ? "dark" : "light"}) error on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
         }
+
+        expect(
+          contrastRatio(tokens.onError, tokens.error),
+          `${theme} (${isDark ? "dark" : "light"}) onError on error`
+        ).toBeGreaterThanOrEqual(4.5);
+
+        const segmentedBg = isDark ? tokens.elevatedOverlayHigh : tokens.surfaceContainerLowest;
+        expect(
+          contrastRatio(tokens.primaryInk, segmentedBg),
+          `${theme} (${isDark ? "dark" : "light"}) primaryInk on segmented indicator`
+        ).toBeGreaterThanOrEqual(4.5);
 
         expect(
           contrastRatio(tokens.accent, tokens.paperSurface),
@@ -169,11 +198,51 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
         for (const token of REQUIRED_MD_TOKENS) {
           expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
         }
+        for (const token of REQUIRED_SEMANTIC_STATUS_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
         for (const token of REQUIRED_GLASS_TIER_TOKENS) {
           expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
         }
+        expect(props.get("--reader-danger")).toBe(props.get("--md-sys-color-error"));
         expect(fakeRoot.dataset.themeMode).toBe(mode);
       }
+    }
+  });
+
+  it("emits mode-adaptive danger, streak, and segmented tokens in seed and custom theme modes", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => {
+          props.set(key, value);
+        }
+      }
+    } as unknown as HTMLElement;
+
+    for (const themeSource of ["seed", "custom"] as const) {
+      props.clear();
+      applyReaderTheme(fakeRoot, prefs({ themeSource, themeMode: "light" }), false);
+      const lightDanger = props.get("--reader-danger");
+      const lightStreak = props.get("--reader-streak");
+      const lightSegmentedBg = props.get("--segmented-indicator-bg");
+
+      props.clear();
+      applyReaderTheme(fakeRoot, prefs({ themeSource, themeMode: "dark" }), true);
+      const darkDanger = props.get("--reader-danger");
+      const darkStreak = props.get("--reader-streak");
+      const darkSegmentedBg = props.get("--segmented-indicator-bg");
+
+      expect(lightDanger).toBeTruthy();
+      expect(darkDanger).toBeTruthy();
+      expect(lightDanger).not.toBe(darkDanger);
+      expect(lightStreak).toBeTruthy();
+      expect(darkStreak).toBeTruthy();
+      expect(lightStreak).not.toBe(darkStreak);
+      expect(lightSegmentedBg).toBeTruthy();
+      expect(darkSegmentedBg).toBeTruthy();
+      expect(lightSegmentedBg).not.toBe(darkSegmentedBg);
     }
   });
 

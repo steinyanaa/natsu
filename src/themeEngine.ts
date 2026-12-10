@@ -2,34 +2,20 @@ import type { ReaderPreferences, ThemeCustomColors } from "./types";
 import { themeOptions } from "./themes";
 import {
   applyCoverTintToTokens,
+  blendHex,
   clampCoverTintHex,
   contrastRatio,
   getPresetTokens,
   GLASS_ELEVATION_TIERS,
+  relativeLuminance,
   rgbTupleString,
   type ClampedCoverTint,
   type NatsuColorTokens
 } from "./designSystem";
 
+export { contrastRatio, relativeLuminance };
+
 const fallbackSeed = "#35a7d8";
-const MIN_FOCUS_RING_CONTRAST = 3;
-
-export function resolveFocusRingColor(tokens: NatsuColorTokens): string {
-  const surfaces = [tokens.paperSurface, tokens.elevatedOverlay];
-  const meetsContrast = (candidate: string) =>
-    surfaces.every((surface) => contrastRatio(candidate, surface) >= MIN_FOCUS_RING_CONTRAST);
-
-  if (meetsContrast(tokens.accent)) {
-    return tokens.accent;
-  }
-  if (meetsContrast(tokens.primaryInk)) {
-    return tokens.primaryInk;
-  }
-
-  const darkMin = Math.min(...surfaces.map((surface) => contrastRatio("#14100C", surface)));
-  const lightMin = Math.min(...surfaces.map((surface) => contrastRatio("#FFFFFF", surface)));
-  return darkMin >= lightMin ? "#14100C" : "#FFFFFF";
-}
 
 function safeHex(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() ?? "";
@@ -79,6 +65,49 @@ export function resolveSeed(preferences: ReaderPreferences, seedOverride?: strin
     return trimmed;
   }
   return seedForPreferences(preferences);
+}
+
+export function computeFocusTokens(
+  primary: string,
+  background: string,
+  surfaceContainer: string,
+  isDark: boolean
+): { color: string; halo: string } {
+  const bgLum = relativeLuminance(background);
+  const preferLightRing = bgLum < 0.18 || (isDark && bgLum < 0.35);
+  const targets = [background, surfaceContainer];
+  const minContrast = (candidate: string, halo: string) =>
+    Math.min(contrastRatio(candidate, halo), ...targets.map((bg) => contrastRatio(candidate, bg)));
+
+  const resolveDirection = (lightRing: boolean) => {
+    const halo = lightRing
+      ? (bgLum <= 0.05 ? background : "#0b0e14")
+      : (bgLum >= 0.85 ? background : "#ffffff");
+    const targetHex = lightRing ? "#ffffff" : "#000000";
+
+    if (minContrast(primary, halo) >= 4.5) {
+      return { color: primary, halo, score: minContrast(primary, halo) };
+    }
+
+    for (let step = 1; step <= 20; step += 1) {
+      const candidate = blendHex(primary, targetHex, step / 20);
+      const score = minContrast(candidate, halo);
+      if (score >= 4.5) {
+        return { color: candidate, halo, score };
+      }
+    }
+
+    return { color: targetHex, halo, score: minContrast(targetHex, halo) };
+  };
+
+  const preferred = resolveDirection(preferLightRing);
+  if (preferred.score >= 3.0) {
+    return { color: preferred.color, halo: preferred.halo };
+  }
+
+  const alternate = resolveDirection(!preferLightRing);
+  const best = alternate.score > preferred.score ? alternate : preferred;
+  return { color: best.color, halo: best.halo };
 }
 
 export function resolveThemeTokens(
@@ -137,11 +166,16 @@ export function applyReaderTheme(
   const { tokens, coverTint } = resolveThemeTokens(preferences, systemPrefersDark, seedOverride);
   const isDark = tokens.isDark;
   const tintHex = coverTint?.glassTintHex ?? tokens.accent;
+  const focusTokens = computeFocusTokens(
+    tokens.accent,
+    tokens.canvasBackground,
+    tokens.elevatedOverlay,
+    isDark
+  );
 
   root.dataset.theme = preferences.theme;
   root.dataset.themeMode = isDark ? "dark" : "light";
   root.style.setProperty("color-scheme", isDark ? "dark" : "light");
-
   // Complete 19-token Material / semantic surface set (zero undefined tokens)
   root.style.setProperty("--md-sys-color-primary", tokens.accent);
   root.style.setProperty("--md-sys-color-primary-rgb", rgbTupleString(tokens.accent));
@@ -170,7 +204,8 @@ export function applyReaderTheme(
   root.style.setProperty("--reader-accent", tokens.accent);
   root.style.setProperty("--reader-warm", tokens.tertiaryWarm);
   root.style.setProperty("--reader-paper", tokens.paperSurface);
-  root.style.setProperty("--focus-ring-color", resolveFocusRingColor(tokens));
+  root.style.setProperty("--focus-ring-color", focusTokens.color);
+  root.style.setProperty("--focus-ring-halo", focusTokens.halo);
   root.style.setProperty("--cover-shade", isDark ? "rgb(4 7 11 / 82%)" : "rgb(15 39 48 / 78%)");
 
   // Four semantic Liquid Glass elevation tiers

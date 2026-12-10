@@ -1,5 +1,3 @@
-import "@material/web/button/filled-button.js";
-import "@material/web/iconbutton/icon-button.js";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

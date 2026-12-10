@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { coverEligibleFormat, coverUrl } from "./coverGenerators";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { coverEligibleFormat, coverUrl, generateCover } from "./coverGenerators";
+
+const extractEpubCoverMock = vi.fn();
+vi.mock("./epub", () => ({
+  extractEpubCover: (...args: unknown[]) => extractEpubCoverMock(...args)
+}));
 
 describe("coverEligibleFormat", () => {
   it("maps epub to the epub path", () => { expect(coverEligibleFormat("epub")).toBe("epub"); });
@@ -24,5 +29,41 @@ describe("coverUrl", () => {
   it("falls back to the id as the version when none is given", () => {
     expect(coverUrl("abc", "")).toBe("manga-reader://cover/abc?v=abc");
     expect(coverUrl("abc")).toBe("manga-reader://cover/abc?v=abc");
+  });
+});
+
+describe("generateCover", () => {
+  afterEach(() => {
+    extractEpubCoverMock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("returns undefined for ineligible formats without loading parsers", async () => {
+    const result = await generateCover("txt", new Blob(["hello"]));
+    expect(result).toBeUndefined();
+    expect(extractEpubCoverMock).not.toHaveBeenCalled();
+  });
+
+  it("dynamically loads epub cover extraction, returns the cover blob, and revokes the temporary url", async () => {
+    const coverBlob = new Blob(["fake-image"], { type: "image/jpeg" });
+    extractEpubCoverMock.mockResolvedValueOnce("blob:cover-1");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      blob: async () => coverBlob
+    } as Response);
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const epubFile = new Blob(["fake-epub"]);
+    const result = await generateCover("epub", epubFile);
+
+    expect(extractEpubCoverMock).toHaveBeenCalledWith(epubFile);
+    expect(fetchSpy).toHaveBeenCalledWith("blob:cover-1");
+    expect(result).toBe(coverBlob);
+    expect(revokeSpy).toHaveBeenCalledWith("blob:cover-1");
+  });
+
+  it("returns undefined when epub cover extraction finds no cover", async () => {
+    extractEpubCoverMock.mockResolvedValueOnce(undefined);
+    const result = await generateCover("epub", new Blob(["no-cover"]));
+    expect(result).toBeUndefined();
   });
 });

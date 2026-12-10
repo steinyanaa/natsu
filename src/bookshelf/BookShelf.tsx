@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Check,
   FolderOpen,
   ImageIcon,
   Loader2,
@@ -8,7 +9,8 @@ import {
   Trash2
 } from "lucide-react";
 import type * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { IconButton } from "../components/IconButton";
 import type { createTranslator } from "../i18n";
 import type { BookRecord, Collection, ReaderProgress } from "../types";
 import type { ShelfView } from "./useBookShelf";
@@ -53,6 +55,225 @@ function BookCover({ book, coverUrl }: { book: BookRecord; coverUrl?: string }) 
   );
 }
 
+interface BookTileProps {
+  book: BookRecord;
+  index: number;
+  coverUrl?: string;
+  isFetchingCover: boolean;
+  isSelected: boolean;
+  isTagMenuOpen: boolean;
+  collections: Collection[];
+  t: ReturnType<typeof createTranslator>;
+  ensureObserver: () => IntersectionObserver | null;
+  bookByEl: React.RefObject<WeakMap<Element, BookRecord>>;
+  tagTriggerRefs: React.RefObject<Map<string, HTMLButtonElement>>;
+  tagMenuRef: React.RefObject<HTMLDivElement | null>;
+  onOpen: (book: BookRecord, rect?: DOMRect) => void;
+  onRemove: (book: BookRecord) => void;
+  onEdit: (book: BookRecord) => void;
+  onSelect: (id: string, ctrl: boolean) => void;
+  onToggleCollection: (collectionId: string, bookId: string, add: boolean) => void;
+  onRefetchCover: (book: BookRecord) => Promise<void>;
+  onToggleTagMenu: (book: BookRecord) => void;
+  onCloseTagMenu: (bookId: string, restoreFocus: boolean) => void;
+  onTagMenuKeyDown: (bookId: string, event: React.KeyboardEvent<HTMLDivElement>) => void;
+}
+
+export const BookTile = memo(function BookTile({
+  book,
+  index,
+  coverUrl,
+  isFetchingCover,
+  isSelected,
+  isTagMenuOpen,
+  collections,
+  t,
+  ensureObserver,
+  bookByEl,
+  tagTriggerRefs,
+  tagMenuRef,
+  onOpen,
+  onRemove,
+  onEdit,
+  onSelect,
+  onToggleCollection,
+  onRefetchCover,
+  onToggleTagMenu,
+  onCloseTagMenu,
+  onTagMenuKeyDown
+}: BookTileProps) {
+  const coverButtonRef = useRef<HTMLButtonElement | null>(null);
+  const bookRef = useRef(book);
+  bookRef.current = book;
+
+  const registerTagTrigger = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (el) {
+        tagTriggerRefs.current.set(book.id, el);
+      } else {
+        tagTriggerRefs.current.delete(book.id);
+      }
+    },
+    [book.id, tagTriggerRefs]
+  );
+
+  useEffect(() => {
+    const el = coverButtonRef.current;
+    if (el) {
+      bookByEl.current.set(el, book);
+    }
+  }, [book, bookByEl]);
+
+  useEffect(() => {
+    const el = coverButtonRef.current;
+    if (!el) return;
+    const observer = ensureObserver();
+    if (!observer) return;
+    bookByEl.current.set(el, bookRef.current);
+    observer.observe(el);
+    return () => {
+      observer.unobserve(el);
+    };
+  }, [ensureObserver, bookByEl]);
+
+  const tagMenuId = `tag-menu-${book.id}`;
+  const selectLabel = isSelected ? `取消选择 ${book.title}` : `选择 ${book.title}`;
+
+  return (
+    <article
+      className={`book-tile${isSelected ? " selected" : ""}${isTagMenuOpen ? " menu-open" : ""}`}
+      style={{ "--stagger": index } as React.CSSProperties}
+      onClick={(e) => { if (e.ctrlKey || e.metaKey) { onSelect(book.id, true); e.preventDefault(); } }}
+    >
+      <button
+        type="button"
+        className={`tile-select-toggle${isSelected ? " selected" : ""}`}
+        aria-pressed={isSelected}
+        aria-label={selectLabel}
+        title={selectLabel}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(book.id, true);
+        }}
+      >
+        {isSelected ? <Check size={14} strokeWidth={2.75} aria-hidden="true" /> : null}
+      </button>
+      <button
+        type="button"
+        ref={coverButtonRef}
+        className="cover-button"
+        onClick={(e) => {
+          if (!(e.ctrlKey || e.metaKey)) {
+            const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+            onOpen(book, rect);
+          }
+        }}
+        title={book.title}
+      >
+        <BookCover book={book} coverUrl={coverUrl} />
+      </button>
+      <div className="book-info">
+        <h2>{book.title}</h2>
+        <p>
+          <span className="format-chip">{book.format.toUpperCase()}</span>
+          <span>{formatBytes(book.size)}</span>
+          <span>{percentLabel(book.progress)}</span>
+        </p>
+      </div>
+      <div className="book-actions">
+        <button type="button" className="soft-button pressable compact-action" onClick={() => onOpen(book)}>
+          <BookOpen size={16} />
+          <span>{book.progress ? t("continueReading") : t("open")}</span>
+        </button>
+        <IconButton
+          className="icon-button pressable"
+          label={`${t("editMetadata")}: ${book.title}`}
+          title={t("editMetadata")}
+          onClick={() => onEdit(book)}
+        >
+          <Pencil size={17} />
+        </IconButton>
+        <IconButton
+          className="icon-button pressable"
+          label={`${t("refetchCover")}: ${book.title}`}
+          title={t("refetchCover")}
+          disabled={isFetchingCover}
+          onClick={() => onRefetchCover(book)}
+        >
+          {isFetchingCover
+            ? <Loader2 size={17} className="spin" />
+            : <ImageIcon size={17} />}
+        </IconButton>
+        {collections.length > 0 && (
+          <div
+            className="tag-menu-anchor"
+            onKeyDown={(e) => {
+              if (isTagMenuOpen) {
+                onTagMenuKeyDown(book.id, e);
+              }
+            }}
+          >
+            <IconButton
+              ref={registerTagTrigger}
+              className="icon-button pressable"
+              label={`${t("addToCollection")}: ${book.title}`}
+              title={t("addToCollection")}
+              aria-haspopup="menu"
+              expanded={isTagMenuOpen}
+              controls={isTagMenuOpen ? tagMenuId : undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleTagMenu(book);
+              }}
+            >
+              <Tag size={17} />
+            </IconButton>
+            {isTagMenuOpen && (
+              <div
+                ref={tagMenuRef}
+                id={tagMenuId}
+                className="tag-dropdown"
+                role="menu"
+                aria-label={t("collections")}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {collections.map((col) => {
+                  const inCol = col.bookIds.includes(book.id);
+                  return (
+                    <button
+                      key={col.id}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={inCol}
+                      className={`tag-dropdown-item${inCol ? " active" : ""}`}
+                      onClick={() => {
+                        onToggleCollection(col.id, book.id, !inCol);
+                        onCloseTagMenu(book.id, true);
+                      }}
+                    >
+                      <FolderOpen size={14} aria-hidden="true" />
+                      <span>{col.name}</span>
+                      {inCol && <span className="tag-check" aria-hidden="true">✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <IconButton
+          className="icon-button pressable"
+          label={`${t("remove")}: ${book.title}`}
+          title={t("remove")}
+          onClick={() => onRemove(book)}
+        >
+          <Trash2 size={17} />
+        </IconButton>
+      </div>
+    </article>
+  );
+});
+
 export function BookShelf({
   books,
   view,
@@ -90,13 +311,14 @@ export function BookShelf({
   const onCoverNeededRef = useRef(onCoverNeeded);
   onCoverNeededRef.current = onCoverNeeded;
   const bookByEl = useRef(new WeakMap<Element, BookRecord>());
+  const tagTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
+  const tagMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Create the observer on demand from the tile `ref` callback. Ref attachment
-  // runs in the commit phase, and StrictMode (dev) mounts → unmounts → remounts,
-  // disconnecting and nulling the observer in between. Lazily (re)creating it
-  // here guarantees a live observer exists whenever a tile attaches, in both
-  // dev StrictMode and production.
-  const ensureObserver = (): IntersectionObserver | null => {
+  // Create the observer on demand from the tile effect. StrictMode (dev) mounts
+  // → unmounts → remounts, disconnecting and nulling the observer in between.
+  // Lazily (re)creating it here guarantees a live observer exists whenever a
+  // tile mounts, in both dev StrictMode and production.
+  const ensureObserver = useCallback((): IntersectionObserver | null => {
     if (!observerRef.current && typeof IntersectionObserver !== "undefined") {
       observerRef.current = new IntersectionObserver(
         (entries) => {
@@ -110,7 +332,11 @@ export function BookShelf({
       );
     }
     return observerRef.current;
-  };
+  }, []);
+
+  const handleToggleTagMenu = useCallback((book: BookRecord) => {
+    setTagMenuBook((prev) => (prev?.id === book.id ? null : book));
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -119,108 +345,103 @@ export function BookShelf({
     };
   }, []);
 
+  // Focus first item when collection menu opens and close on outside click
+  useEffect(() => {
+    if (!tagMenuBook) {
+      return;
+    }
+
+    const firstItem = tagMenuRef.current?.querySelector<HTMLButtonElement>("[role='menuitemcheckbox']");
+    firstItem?.focus();
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      const trigger = tagTriggerRefs.current.get(tagMenuBook.id);
+      if (tagMenuRef.current?.contains(target) || trigger?.contains(target)) {
+        return;
+      }
+      setTagMenuBook(null);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, [tagMenuBook]);
+
+  const closeTagMenu = useCallback((bookId: string, restoreFocus: boolean) => {
+    setTagMenuBook(null);
+    if (restoreFocus) {
+      tagTriggerRefs.current.get(bookId)?.focus();
+    }
+  }, []);
+
+  const handleTagMenuKeyDown = useCallback(
+    (bookId: string, event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeTagMenu(bookId, true);
+        return;
+      }
+
+      const items = Array.from(
+        tagMenuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitemcheckbox']") ?? []
+      );
+      if (!items.length) {
+        return;
+      }
+
+      const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        items[(currentIdx + 1) % items.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        items[(currentIdx - 1 + items.length) % items.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        items[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+      }
+    },
+    [closeTagMenu]
+  );
+
+  const hasSelection = selectedIds.size > 0;
+
   return (
-    <section className={`book-shelf ${view}`}>
-      {books.map((book, index) => {
-        const isSelected = selectedIds.has(book.id);
-        return (
-          <article
-            key={book.id}
-            className={`book-tile${isSelected ? " selected" : ""}`}
-            style={{ "--stagger": index } as React.CSSProperties}
-            onClick={(e) => { if (e.ctrlKey || e.metaKey) { onSelect(book.id, true); e.preventDefault(); } }}
-          >
-            <button
-              ref={(el) => {
-                if (!el) return;
-                const observer = ensureObserver();
-                if (!observer) return;
-                bookByEl.current.set(el, book);
-                observer.observe(el);
-                return () => observer.unobserve(el);
-              }}
-              className="cover-button"
-              onClick={(e) => {
-                if (!(e.ctrlKey || e.metaKey)) {
-                  const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
-                  onOpen(book, rect);
-                }
-              }}
-              title={book.title}
-            >
-              <BookCover book={book} coverUrl={coverUrls.get(book.id)} />
-              {isSelected && <div className="tile-selected-badge" aria-label="已选中" />}
-            </button>
-            <div className="book-info">
-              <div>
-                <h2>{book.title}</h2>
-                <p>
-                  <span className="format-chip">{book.format.toUpperCase()}</span>
-                  <span>{formatBytes(book.size)}</span>
-                  <span>{percentLabel(book.progress)}</span>
-                </p>
-              </div>
-              <div className="book-actions">
-                <button className="soft-button pressable compact-action" onClick={() => onOpen(book)}>
-                  <BookOpen size={16} />
-                  <span>{book.progress ? t("continueReading") : t("open")}</span>
-                </button>
-                <button className="icon-button pressable" title={t("editMetadata")} onClick={() => onEdit(book)}>
-                  <Pencil size={17} />
-                </button>
-                <button
-                  className="icon-button pressable"
-                  title="重新抓取封面"
-                  disabled={fetchingCoverIds.has(book.id)}
-                  onClick={() => onRefetchCover(book)}
-                >
-                  {fetchingCoverIds.has(book.id)
-                    ? <Loader2 size={17} className="spin" />
-                    : <ImageIcon size={17} />}
-                </button>
-                {collections.length > 0 && (
-                  <div className="tag-menu-anchor">
-                    <button
-                      className="icon-button pressable"
-                      title={t("addToCollection")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTagMenuBook(tagMenuBook?.id === book.id ? null : book);
-                      }}
-                    >
-                      <Tag size={17} />
-                    </button>
-                    {tagMenuBook?.id === book.id && (
-                      <div className="tag-dropdown" onClick={(e) => e.stopPropagation()}>
-                        {collections.map((col) => {
-                          const inCol = col.bookIds.includes(book.id);
-                          return (
-                            <button
-                              key={col.id}
-                              className={`tag-dropdown-item${inCol ? " active" : ""}`}
-                              onClick={() => {
-                                onToggleCollection(col.id, book.id, !inCol);
-                                setTagMenuBook(null);
-                              }}
-                            >
-                              <FolderOpen size={14} />
-                              <span>{col.name}</span>
-                              {inCol && <span className="tag-check">✓</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <button className="icon-button pressable" title={t("remove")} onClick={() => onRemove(book)}>
-                  <Trash2 size={17} />
-                </button>
-              </div>
-            </div>
-          </article>
-        );
-      })}
+    <section
+      className={`book-shelf ${view}`}
+      data-has-selection={hasSelection ? "true" : undefined}
+    >
+      {books.map((book, index) => (
+        <BookTile
+          key={book.id}
+          book={book}
+          index={index}
+          coverUrl={coverUrls.get(book.id)}
+          isFetchingCover={fetchingCoverIds.has(book.id)}
+          isSelected={selectedIds.has(book.id)}
+          isTagMenuOpen={tagMenuBook?.id === book.id}
+          collections={collections}
+          t={t}
+          ensureObserver={ensureObserver}
+          bookByEl={bookByEl}
+          tagTriggerRefs={tagTriggerRefs}
+          tagMenuRef={tagMenuRef}
+          onOpen={onOpen}
+          onRemove={onRemove}
+          onEdit={onEdit}
+          onSelect={onSelect}
+          onToggleCollection={onToggleCollection}
+          onRefetchCover={onRefetchCover}
+          onToggleTagMenu={handleToggleTagMenu}
+          onCloseTagMenu={closeTagMenu}
+          onTagMenuKeyDown={handleTagMenuKeyDown}
+        />
+      ))}
     </section>
   );
 }

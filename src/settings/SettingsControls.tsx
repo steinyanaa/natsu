@@ -1,26 +1,41 @@
-import { toggleSettingAriaLabel } from "./settingsControlA11y";
+import { SwitchButton } from "../components/SwitchButton";
+
+export { SwitchButton };
 
 export function ChoiceList({
   value,
   options,
+  ariaLabel,
+  className,
   onChange
 }: {
   value: string;
   options: [string, string][];
+  ariaLabel?: string;
+  className?: string;
   onChange: (value: string) => void;
 }) {
+  const groupLabel = ariaLabel?.trim() || undefined;
   return (
-    <div className="choice-list">
-      {options.map(([optionValue, label]) => (
-        <button
-          key={optionValue}
-          className={optionValue === value ? "active" : ""}
-          type="button"
-          onClick={() => onChange(optionValue)}
-        >
-          {label}
-        </button>
-      ))}
+    <div
+      className={className ? `choice-list ${className}` : "choice-list"}
+      role="group"
+      aria-label={groupLabel}
+    >
+      {options.map(([optionValue, label]) => {
+        const selected = optionValue === value;
+        return (
+          <button
+            key={optionValue}
+            className={selected ? "active" : ""}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(optionValue)}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -37,17 +52,7 @@ export function ToggleSetting({
   return (
     <div className="toggle-setting">
       <span>{label}</span>
-      <button
-        className={`toggle-switch ${checked ? "checked" : ""}`}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={toggleSettingAriaLabel(label, checked)}
-        title={toggleSettingAriaLabel(label, checked)}
-        onClick={() => onChange(!checked)}
-      >
-        <i className="toggle-thumb" />
-      </button>
+      <SwitchButton label={label} checked={checked} onChange={onChange} />
     </div>
   );
 }

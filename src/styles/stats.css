@@ -400,17 +400,20 @@
   opacity: 0.85;
 }
 
+.rail-item-collection:hover,
+.rail-item-collection:focus-visible,
 .rail-item-collection.active {
   opacity: 1;
 }
 
 .rail-item-add-col {
-  opacity: 0.55;
+  opacity: 0.72;
   font-size: 11px;
 }
 
-.rail-item-add-col:hover {
-  opacity: 0.85;
+.rail-item-add-col:hover,
+.rail-item-add-col:focus-visible {
+  opacity: 1;
 }
 
 /* ═══ 书籍选中状态 ══════════════════════════════════════════════════════════ */

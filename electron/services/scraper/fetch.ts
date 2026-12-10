@@ -45,12 +45,10 @@ export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fal
   }
 }
 
-export async function fetchRenderedHtml(
-  url: string,
-  config: HtmlSourceConfig,
-  sess?: Session
-): Promise<string> {
-  const win = new BrowserWindow({
+export type HtmlRenderer = (url: string, config: HtmlSourceConfig, sess?: Session) => Promise<string>;
+
+function createHiddenBrowserWindow(sess?: Session): BrowserWindow {
+  return new BrowserWindow({
     show: false,
     width: 1280,
     height: 900,
@@ -63,7 +61,13 @@ export async function fetchRenderedHtml(
       ...(sess ? { session: sess } : {})
     }
   });
+}
 
+async function fetchRenderedHtmlWithWindow(
+  win: BrowserWindow,
+  url: string,
+  config: HtmlSourceConfig
+): Promise<string> {
   try {
     const headers = config.headers ?? {};
     const userAgent = headers["User-Agent"] || headers["user-agent"];
@@ -72,6 +76,7 @@ export async function fetchRenderedHtml(
       .map(([key, value]) => `${key}: ${value}`)
       .join("\n");
     const timeout = Math.max(1000, Math.min(config.timeout ?? 10000, 30000));
+    const previousUrl = win.webContents.getURL();
 
     const loaded = await withTimeout(
       win
@@ -85,7 +90,8 @@ export async function fetchRenderedHtml(
       false
     );
 
-    if (!loaded && !win.webContents.getURL()) {
+    const currentUrl = win.webContents.getURL();
+    if (!loaded && (!currentUrl || currentUrl === previousUrl)) {
       return "";
     }
 
@@ -151,6 +157,18 @@ export async function fetchRenderedHtml(
     );
   } catch {
     return "";
+  }
+}
+
+export async function fetchRenderedHtml(
+  url: string,
+  config: HtmlSourceConfig,
+  sess?: Session
+): Promise<string> {
+  const win = createHiddenBrowserWindow(sess);
+
+  try {
+    return await fetchRenderedHtmlWithWindow(win, url, config);
   } finally {
     if (!win.isDestroyed()) {
       win.destroy();
@@ -158,9 +176,116 @@ export async function fetchRenderedHtml(
   }
 }
 
-export async function loadHtml(url: string, config: HtmlSourceConfig, sess?: Session): Promise<string> {
+export async function withRenderedHtmlPool<T>(
+  maxWindows: number,
+  sess: Session | undefined,
+  fn: (renderHtml: HtmlRenderer) => Promise<T>
+): Promise<T> {
+  const limit = Math.max(1, Math.floor(maxWindows) || 1);
+  const idle: BrowserWindow[] = [];
+  const all = new Set<BrowserWindow>();
+  const waiters: Array<(win: BrowserWindow | undefined) => void> = [];
+  let activeCount = 0;
+  let closed = false;
+
+  const acquire = (windowSess?: Session): Promise<BrowserWindow | undefined> => {
+    if (closed) {
+      return Promise.resolve(undefined);
+    }
+
+    while (idle.length > 0) {
+      const candidate = idle.pop()!;
+      if (!candidate.isDestroyed()) {
+        activeCount += 1;
+        return Promise.resolve(candidate);
+      }
+      all.delete(candidate);
+    }
+
+    if (activeCount < limit) {
+      const win = createHiddenBrowserWindow(windowSess ?? sess);
+      all.add(win);
+      activeCount += 1;
+      return Promise.resolve(win);
+    }
+
+    return new Promise<BrowserWindow | undefined>((resolve) => {
+      waiters.push(resolve);
+    });
+  };
+
+  const release = (win: BrowserWindow, windowSess?: Session): void => {
+    if (closed) {
+      activeCount = Math.max(0, activeCount - 1);
+      all.delete(win);
+      if (!win.isDestroyed()) {
+        win.destroy();
+      }
+      return;
+    }
+
+    if (win.isDestroyed()) {
+      all.delete(win);
+      if (waiters.length > 0) {
+        const replacement = createHiddenBrowserWindow(windowSess ?? sess);
+        all.add(replacement);
+        waiters.shift()!(replacement);
+      } else {
+        activeCount = Math.max(0, activeCount - 1);
+      }
+      return;
+    }
+
+    if (waiters.length > 0) {
+      waiters.shift()!(win);
+      return;
+    }
+
+    activeCount = Math.max(0, activeCount - 1);
+    idle.push(win);
+  };
+
+  const renderHtml: HtmlRenderer = async (url, config, windowSess) => {
+    const win = await acquire(windowSess);
+    if (!win) {
+      return "";
+    }
+
+    try {
+      if (closed || win.isDestroyed()) {
+        return "";
+      }
+      return await fetchRenderedHtmlWithWindow(win, url, config);
+    } finally {
+      release(win, windowSess);
+    }
+  };
+
+  try {
+    return await fn(renderHtml);
+  } finally {
+    closed = true;
+    while (waiters.length > 0) {
+      waiters.shift()!(undefined);
+    }
+    idle.length = 0;
+    for (const win of all) {
+      if (!win.isDestroyed()) {
+        win.destroy();
+      }
+    }
+    all.clear();
+  }
+}
+
+export async function loadHtml(
+  url: string,
+  config: HtmlSourceConfig,
+  sess?: Session,
+  renderHtml: HtmlRenderer = fetchRenderedHtml
+): Promise<string> {
   if (config.renderJs) {
-    const rendered = await fetchRenderedHtml(url, config, sess);
+    const rendered = await renderHtml(url, config, sess);
     if (rendered) {
       return rendered;
     }

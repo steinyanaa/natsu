@@ -2,29 +2,62 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// Pure aspect-preserving thumbnail sizing and eviction math.
-/// Mirrors `src/reader/comicThumbnail.ts:L5-L19`, `src/reader/useComicThumbnails.ts:L5-L83`,
-/// and `src/reader/ComicScrubber.tsx` / `src/reader/comicScrubberKeyboard.ts`.
-public enum ComicThumbnailSizing {
+/// Downscaled scrubber thumbnail payload (independent of the main page texture cache).
+public struct ComicThumbnail: Equatable, Sendable {
+    public let pageIndex: Int
+    public let width: Int
+    public let height: Int
+    /// Encoded JPEG/PNG preview bytes ready for `NSImage(data:)` or `CGImage`.
+    public let data: Data
+
+    public init(pageIndex: Int, width: Int, height: Int, data: Data) {
+        self.pageIndex = pageIndex
+        self.width = width
+        self.height = height
+        self.data = data
+    }
+}
+
+/// Independent Swift actor managing a 48-entry cache of 160x220 scrubber previews.
+/// Mirrors `src/reader/useComicThumbnails.ts:L5-L96` and `src/reader/comicThumbnail.ts:L5-L19`:
+/// - Decodes raw archive bytes independently of the main page extract/release lifecycle.
+/// - Never upscales pages smaller than 160x220.
+/// - Evicts the cached entry farthest from the most recently requested page index.
+public actor ThumbnailCacheActor {
     public static let maxWidth: Int = 160
     public static let maxHeight: Int = 220
     public static let cacheCapacity: Int = 48
 
-    /// Aspect-preserving downscale target for a thumbnail.
-    /// Never upscales: a page smaller than the box keeps its natural size.
+    private var cache: [Int: ComicThumbnail] = [:]
+    private var inFlight: [Int: Task<ComicThumbnail?, Never>] = [:]
+    private let capacity: Int
+    private let maxThumbWidth: Int
+    private let maxThumbHeight: Int
+
+    public init(
+        capacity: Int = ThumbnailCacheActor.cacheCapacity,
+        maxWidth: Int = ThumbnailCacheActor.maxWidth,
+        maxHeight: Int = ThumbnailCacheActor.maxHeight
+    ) {
+        self.capacity = max(1, capacity)
+        self.maxThumbWidth = max(1, maxWidth)
+        self.maxThumbHeight = max(1, maxHeight)
+    }
+
+    /// Aspect-preserving downscale target. Never upscales.
+    /// Exact parity with `thumbDimensions` in `src/reader/comicThumbnail.ts:L5-L19`.
     public static func thumbDimensions(
         naturalWidth: Int,
         naturalHeight: Int,
-        maxWidth: Int = ComicThumbnailSizing.maxWidth,
-        maxHeight: Int = ComicThumbnailSizing.maxHeight
+        maxWidth: Int = ThumbnailCacheActor.maxWidth,
+        maxHeight: Int = ThumbnailCacheActor.maxHeight
     ) -> (width: Int, height: Int) {
         guard naturalWidth > 0, naturalHeight > 0 else {
             return (maxWidth, maxHeight)
         }
         let scale = min(
             1.0,
-            Double(maxWidth) / Double(naturalWidth),
-            Double(maxHeight) / Double(naturalHeight)
+            min(Double(maxWidth) / Double(naturalWidth), Double(maxHeight) / Double(naturalHeight))
         )
         return (
             width: max(1, Int((Double(naturalWidth) * scale).rounded())),
@@ -32,104 +65,37 @@ public enum ComicThumbnailSizing {
         )
     }
 
-    /// Selects the cached page index farthest from `requestedPage` for eviction when the
-    /// cache exceeds `cacheCapacity`. Mirrors `src/reader/useComicThumbnails.ts:L68-L83`.
-    public static func farthestPageIndex(in cachedKeys: [Int], from requestedPage: Int) -> Int? {
-        var farKey: Int?
-        var farDist = -1
-        for key in cachedKeys where key != requestedPage {
-            let distance = abs(key - requestedPage)
-            if distance > farDist || (distance == farDist && (farKey == nil || key < farKey!)) {
-                farDist = distance
-                farKey = key
-            }
-        }
-        return farKey
-    }
-}
-
-/// Pure scrubber ratio and RTL keyboard navigation helpers.
-/// Mirrors `src/reader/ComicScrubber.tsx:L31-L84` and `src/reader/comicScrubberKeyboard.ts:L1-L30`.
-public enum ComicScrubberMath {
-    public enum NavigationKey: Equatable, Sendable {
-        case arrowLeft
-        case arrowRight
-        case arrowUp
-        case arrowDown
-        case home
-        case end
-    }
-
-    public static func pageIndex(forNormalizedX ratio: Double, pageCount: Int, rtl: Bool) -> Int {
-        guard pageCount > 1 else { return 0 }
-        let clamped = max(0.0, min(1.0, ratio))
-        let seekRatio = rtl ? (1.0 - clamped) : clamped
-        let page = Int((seekRatio * Double(pageCount - 1)).rounded())
-        return max(0, min(pageCount - 1, page))
-    }
-
-    public static func fillRatio(forPage currentPage: Int, pageCount: Int, rtl: Bool) -> Double {
-        guard pageCount > 1 else { return 0 }
-        let clamped = max(0, min(pageCount - 1, currentPage))
-        let ratio = Double(clamped) / Double(pageCount - 1)
-        return rtl ? (1.0 - ratio) : ratio
-    }
-
-    public static func resolveKeyPage(
-        key: NavigationKey,
+    /// Keyboard navigation parity with `resolveComicScrubberKeyPage` in
+    /// `src/reader/comicScrubberKeyboard.ts:L1-L30`.
+    public static func resolveScrubberKeyPage(
+        key: String,
         currentPage: Int,
         pageCount: Int,
         rtl: Bool
     ) -> Int? {
         guard pageCount > 1 else { return nil }
         let maxPage = pageCount - 1
-        let clamp: (Int) -> Int = { max(0, min(maxPage, $0)) }
+        func clamp(_ page: Int) -> Int { max(0, min(maxPage, page)) }
+
         switch key {
-        case .arrowRight:
+        case "ArrowRight":
             return clamp(rtl ? currentPage - 1 : currentPage + 1)
-        case .arrowLeft:
+        case "ArrowLeft":
             return clamp(rtl ? currentPage + 1 : currentPage - 1)
-        case .arrowDown:
+        case "ArrowDown":
             return clamp(currentPage + 1)
-        case .arrowUp:
+        case "ArrowUp":
             return clamp(currentPage - 1)
-        case .home:
+        case "Home":
             return 0
-        case .end:
+        case "End":
             return maxPage
+        default:
+            return nil
         }
     }
-}
 
-/// Independent 48-entry `160x220` thumbnail cache actor for the comic scrubber.
-///
-/// Reads raw archive bytes via `ArchivePageEngine.readRawPageData(at:)` without touching
-/// the main full-resolution page cache, so evicting full pages never invalidates cached
-/// thumbnails. Evicts the entry farthest from the most recently requested page once the
-/// cache exceeds 48 entries.
-public actor ThumbnailCacheActor {
-    private let engine: ArchivePageEngine
-    public let maxWidth: Int
-    public let maxHeight: Int
-    public let capacity: Int
-
-    private var cache: [Int: CGImage] = [:]
-    private var inFlight: [Int: Task<CGImage?, Never>] = [:]
-    private var isDisposed: Bool = false
-
-    public init(
-        engine: ArchivePageEngine,
-        maxWidth: Int = ComicThumbnailSizing.maxWidth,
-        maxHeight: Int = ComicThumbnailSizing.maxHeight,
-        capacity: Int = ComicThumbnailSizing.cacheCapacity
-    ) {
-        self.engine = engine
-        self.maxWidth = max(1, maxWidth)
-        self.maxHeight = max(1, maxHeight)
-        self.capacity = max(1, capacity)
-    }
-
-    public var cachedCount: Int {
+    public var count: Int {
         cache.count
     }
 
@@ -137,122 +103,144 @@ public actor ThumbnailCacheActor {
         Set(cache.keys)
     }
 
-    public func cachedThumbnail(for index: Int) -> CGImage? {
-        cache[index]
+    public func cachedThumbnail(for pageIndex: Int) -> ComicThumbnail? {
+        cache[pageIndex]
     }
 
-    /// Decodes (or returns cached) aspect-preserving thumbnail fitting within `160x220`
-    /// without upscaling. Deduplicates concurrent requests for the same page index.
-    public func thumbnail(for index: Int) async -> CGImage? {
-        guard !isDisposed else { return nil }
-        if let existing = cache[index] {
+    /// Inserts a pre-built thumbnail and enforces the 48-entry farthest-page eviction policy.
+    public func store(_ thumbnail: ComicThumbnail) {
+        cache[thumbnail.pageIndex] = thumbnail
+        evictFarthestIfNeeded(from: thumbnail.pageIndex)
+    }
+
+    /// Requests a 160x220 thumbnail for `pageIndex`, decoding via `CGImageSource` off `@MainActor`.
+    public func thumbnail(
+        for pageIndex: Int,
+        from engine: ArchivePageEngine
+    ) async -> ComicThumbnail? {
+        if let existing = cache[pageIndex] {
             return existing
         }
-        if let pending = inFlight[index] {
-            return await pending.value
+        if let task = inFlight[pageIndex] {
+            return await task.value
         }
 
-        let engineRef = self.engine
-        let boxW = self.maxWidth
-        let boxH = self.maxHeight
-
-        let task = Task.detached(priority: .utility) { () -> CGImage? in
-            guard !Task.isCancelled else { return nil }
-            guard let rawData = try? await engineRef.readRawPageData(at: index), !rawData.isEmpty else {
+        let maxW = maxThumbWidth
+        let maxH = maxThumbHeight
+        let task = Task<ComicThumbnail?, Never> {
+            guard let rawData = try? await engine.getPageDataForThumbnail(at: pageIndex) else {
                 return nil
             }
-            guard !Task.isCancelled else { return nil }
-            return Self.decodeThumbnail(from: rawData, maxWidth: boxW, maxHeight: boxH)
+            return Self.decodeThumbnail(
+                data: rawData,
+                pageIndex: pageIndex,
+                maxWidth: maxW,
+                maxHeight: maxH
+            )
         }
+        inFlight[pageIndex] = task
 
-        inFlight[index] = task
-        let decoded = await task.value
-        inFlight.removeValue(forKey: index)
-
-        guard !isDisposed, let image = decoded else {
-            return nil
+        let result = await task.value
+        inFlight.removeValue(forKey: pageIndex)
+        if let result {
+            cache[pageIndex] = result
+            evictFarthestIfNeeded(from: pageIndex)
         }
-
-        cache[index] = image
-        evictIfNeeded(anchorPage: index)
-        return image
+        return result
     }
 
-    /// Drops all cached thumbnails and cancels pending thumbnail decodes.
-    public func dispose() {
-        isDisposed = true
-        for task in inFlight.values {
+    /// Clears all cached thumbnails and cancels any in-flight thumbnail decodes.
+    public func clear() {
+        for (_, task) in inFlight {
             task.cancel()
         }
-        inFlight.removeAll(keepingCapacity: false)
-        cache.removeAll(keepingCapacity: false)
+        inFlight.removeAll()
+        cache.removeAll()
     }
 
-    private func evictIfNeeded(anchorPage: Int) {
+    // MARK: - Private Eviction & ImageIO Decode
+
+    private func evictFarthestIfNeeded(from anchorPage: Int) {
         while cache.count > capacity {
-            guard let farKey = ComicThumbnailSizing.farthestPageIndex(
-                in: Array(cache.keys),
-                from: anchorPage
-            ) else {
+            var farKey: Int?
+            var farDist: Int = -1
+            for key in cache.keys where key != anchorPage {
+                let d = abs(key - anchorPage)
+                if d > farDist || (d == farDist && (farKey == nil || key > farKey!)) {
+                    farDist = d
+                    farKey = key
+                }
+            }
+            if let evictKey = farKey {
+                cache.removeValue(forKey: evictKey)
+            } else {
                 break
             }
-            cache.removeValue(forKey: farKey)
         }
     }
 
-    static func decodeThumbnail(from data: Data, maxWidth: Int, maxHeight: Int) -> CGImage? {
-        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOpts as CFDictionary) else {
+    /// Downscales raw image bytes to fit within `maxWidth x maxHeight` using ImageIO.
+    public static func decodeThumbnail(
+        data: Data,
+        pageIndex: Int,
+        maxWidth: Int = ThumbnailCacheActor.maxWidth,
+        maxHeight: Int = ThumbnailCacheActor.maxHeight
+    ) -> ComicThumbnail? {
+        guard !data.isEmpty,
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
         }
 
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let natW = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
-        let natH = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
-        let target = ComicThumbnailSizing.thumbDimensions(
+        let natW = (properties?[kCGImagePropertyPixelWidth] as? Int) ?? maxWidth
+        let natH = (properties?[kCGImagePropertyPixelHeight] as? Int) ?? maxHeight
+        let target = thumbDimensions(
             naturalWidth: natW,
             naturalHeight: natH,
             maxWidth: maxWidth,
             maxHeight: maxHeight
         )
-        let maxPixel = max(target.width, target.height)
+        let maxPixelSize = max(target.width, target.height)
 
-        let thumbOpts: [CFString: Any] = [
+        let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
         ]
-        guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) else {
+
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
 
-        // If ImageIO returned a thumbnail exceeding either box dimension (for non-square aspect
-        // ratios when maxPixel = max(width, height)), constrain cleanly to target dimensions.
-        if thumb.width <= maxWidth && thumb.height <= maxHeight {
-            return thumb
+        let outData = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(
+            outData as CFMutableData,
+            "public.jpeg" as CFString,
+            1,
+            nil
+        ) else {
+            return ComicThumbnail(
+                pageIndex: pageIndex,
+                width: cgImage.width,
+                height: cgImage.height,
+                data: data
+            )
         }
 
-        let constrained = ComicThumbnailSizing.thumbDimensions(
-            naturalWidth: thumb.width,
-            naturalHeight: thumb.height,
-            maxWidth: maxWidth,
-            maxHeight: maxHeight
-        )
-        let colorSpace = thumb.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: nil,
-            width: constrained.width,
-            height: constrained.height,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return thumb
+        let encodeProps: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: 0.72
+        ]
+        CGImageDestinationAddImage(dest, cgImage, encodeProps as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else {
+            return nil
         }
-        ctx.interpolationQuality = .high
-        ctx.draw(thumb, in: CGRect(x: 0, y: 0, width: constrained.width, height: constrained.height))
-        return ctx.makeImage() ?? thumb
+
+        return ComicThumbnail(
+            pageIndex: pageIndex,
+            width: cgImage.width,
+            height: cgImage.height,
+            data: outData as Data
+        )
     }
 }

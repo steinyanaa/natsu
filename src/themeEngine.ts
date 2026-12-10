@@ -1,3 +1,9 @@
+import {
+  argbFromHex,
+  Contrast,
+  Hct,
+  hexFromArgb
+} from "@material/material-color-utilities";
 import type { ReaderPreferences, ThemeCustomColors } from "./types";
 import { themeOptions } from "./themes";
 import {
@@ -7,6 +13,7 @@ import {
   contrastRatio,
   getPresetTokens,
   GLASS_ELEVATION_TIERS,
+  hexToRgb,
   relativeLuminance,
   type ClampedCoverTint,
   type NatsuColorTokens
@@ -15,6 +22,8 @@ import {
 export { contrastRatio, relativeLuminance };
 
 const fallbackSeed = "#35a7d8";
+const LIGHT_STREAK_COLOR = "#b23c00";
+const DARK_STREAK_COLOR = "#ffb599";
 
 export const DEFAULT_CUSTOM_COLORS: ThemeCustomColors = {
   primary: "#35a7d8",
@@ -32,14 +41,81 @@ function rgbaColor(hex: string, alpha: number): string {
   return `rgb(from ${hex} r g b / ${alpha})`;
 }
 
-function hexToRgbTriplet(hex: string): string {
-  const normalized = safeHex(hex, fallbackSeed).slice(1);
-  const r = Number.parseInt(normalized.slice(0, 2), 16);
-  const g = Number.parseInt(normalized.slice(2, 4), 16);
-  const b = Number.parseInt(normalized.slice(4, 6), 16);
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function rgbChannels(hex: string): string {
+  const { r, g, b } = hexToRgb(hex);
   return `${r} ${g} ${b}`;
 }
 
+function hctWithTone(hct: Hct, tone: number, maxChroma?: number): number {
+  const chroma = maxChroma === undefined ? hct.chroma : Math.min(hct.chroma, maxChroma);
+  return Hct.from(hct.hue, chroma, clamp(tone, 0, 100)).toInt();
+}
+
+function ensureContrastTone(
+  baseTone: number,
+  targetTone: number,
+  minRatio: number,
+  preferDarker: boolean
+): number {
+  if (Contrast.ratioOfTones(baseTone, targetTone) >= minRatio) {
+    return targetTone;
+  }
+
+  const primaryTry = preferDarker
+    ? Contrast.darker(baseTone, minRatio)
+    : Contrast.lighter(baseTone, minRatio);
+  if (primaryTry >= 0) {
+    return primaryTry;
+  }
+
+  const fallbackTry = preferDarker
+    ? Contrast.lighter(baseTone, minRatio)
+    : Contrast.darker(baseTone, minRatio);
+  if (fallbackTry >= 0) {
+    return fallbackTry;
+  }
+
+  return preferDarker ? 0 : 100;
+}
+
+function ensureDarkDialogContrast(tokens: NatsuColorTokens): NatsuColorTokens {
+  if (!tokens.isDark || contrastRatio(tokens.primaryInk, tokens.elevatedOverlayHigh) >= 11) {
+    return tokens;
+  }
+  const overlayTone = Hct.fromInt(argbFromHex(tokens.elevatedOverlayHigh)).tone;
+  const inkHct = Hct.fromInt(argbFromHex(tokens.primaryInk));
+  const adjustedTone = ensureContrastTone(overlayTone, inkHct.tone, 11.2, false);
+  return {
+    ...tokens,
+    primaryInk: hexFromArgb(hctWithTone(inkHct, adjustedTone, Math.min(inkHct.chroma, 8)))
+  };
+}
+
+function resolveStreakColor(tokens: NatsuColorTokens): string {
+  const baseHex = tokens.isDark ? DARK_STREAK_COLOR : LIGHT_STREAK_COLOR;
+  if (
+    contrastRatio(baseHex, tokens.paperSurface) >= 4.5 &&
+    contrastRatio(baseHex, tokens.elevatedOverlay) >= 4.5
+  ) {
+    return baseHex;
+  }
+  const containerTone = Hct.fromInt(argbFromHex(tokens.elevatedOverlay)).tone;
+  const streakHct = Hct.fromInt(argbFromHex(baseHex));
+  const adjustedTone = ensureContrastTone(containerTone, streakHct.tone, 4.7, !tokens.isDark);
+  const candidate = hexFromArgb(hctWithTone(streakHct, adjustedTone));
+  if (
+    contrastRatio(candidate, tokens.paperSurface) >= 4.5 &&
+    contrastRatio(candidate, tokens.elevatedOverlay) >= 4.5
+  ) {
+    return candidate;
+  }
+  const extremeHex = tokens.isDark ? "#FFFFFF" : "#000000";
+  return deriveInkForSurfaces(baseHex, extremeHex, [tokens.paperSurface, tokens.elevatedOverlay], 4.5);
+}
 function modeIsDark(preferences: ReaderPreferences, systemPrefersDark: boolean): boolean {
   if (preferences.themeMode === "dark") {
     return true;
@@ -186,6 +262,24 @@ function deriveCustomThemeTokens(custom: ThemeCustomColors): NatsuColorTokens {
 
   const primaryInk = deriveInkForSurfaces(preferredPrimaryInk, extremeInk, allSurfaces, 7.0);
   const mutedInk = deriveInkForSurfaces(preferredMutedInk, extremeInk, allSurfaces, 4.5);
+  const resolvedOutline = deriveInkForSurfaces(outline, extremeInk, [surface, elevatedOverlay], 3.0);
+  const error = deriveInkForSurfaces(
+    surfaceIsDark ? "#FFB4AB" : "#B3261E",
+    extremeInk,
+    [surface, elevatedOverlay, elevatedOverlayHigh],
+    4.5
+  );
+  const preferredOnError = surfaceIsDark ? "#690005" : "#FFFFFF";
+  const onError =
+    contrastRatio(preferredOnError, error) >= 4.5
+      ? preferredOnError
+      : pickHighContrastOnColor(error);
+  const streak = deriveInkForSurfaces(
+    surfaceIsDark ? "#FFB74D" : "#9E3400",
+    extremeInk,
+    [surface, elevatedOverlay, elevatedOverlayHigh],
+    4.5
+  );
   const onAccent = pickHighContrastOnColor(custom.primary);
 
   return {
@@ -199,7 +293,7 @@ function deriveCustomThemeTokens(custom: ThemeCustomColors): NatsuColorTokens {
     secondaryTint: custom.secondary,
     tertiaryWarm: custom.tertiary,
     hairlineSeparator,
-    outline,
+    outline: resolvedOutline,
     elevatedOverlay,
     elevatedOverlayHigh,
     elevatedOverlayHighest,
@@ -207,7 +301,9 @@ function deriveCustomThemeTokens(custom: ThemeCustomColors): NatsuColorTokens {
     secondaryContainer: blendHex(surface, custom.primary, surfaceIsDark ? 0.22 : 0.14),
     inverseSurface: surfaceIsDark ? "#EDF3F8" : "#1E293B",
     inverseOnSurface: surfaceIsDark ? "#141D26" : "#F1F5F9",
-    error: surfaceIsDark ? "#FFB4AB" : "#B3261E"
+    error,
+    onError,
+    streak
   };
 }
 
@@ -275,7 +371,7 @@ export function resolveThemeTokens(
   if (usingOverride) {
     const coverTint = clampCoverTintHex(trimmedOverride, isDark);
     return {
-      tokens: applyCoverTintToTokens(tokens, coverTint),
+      tokens: ensureDarkDialogContrast(applyCoverTintToTokens(tokens, coverTint)),
       coverTint
     };
   }
@@ -283,7 +379,7 @@ export function resolveThemeTokens(
   if (preferences.themeSource === "seed") {
     const clamped = clampCoverTintHex(safeHex(preferences.themeSeedColor, fallbackSeed), isDark);
     return {
-      tokens: applyCoverTintToTokens(tokens, clamped),
+      tokens: ensureDarkDialogContrast(applyCoverTintToTokens(tokens, clamped)),
       coverTint: clamped
     };
   }
@@ -305,6 +401,7 @@ export function applyReaderTheme(
   const { tokens, coverTint } = resolveThemeTokens(preferences, systemPrefersDark, seedOverride);
   const isDark = tokens.isDark;
   const tintHex = coverTint?.glassTintHex ?? tokens.accent;
+  const streakColor = resolveStreakColor(tokens);
   const focusTokens = computeFocusTokens(
     tokens.accent,
     tokens.canvasBackground,
@@ -317,7 +414,7 @@ export function applyReaderTheme(
   root.style.setProperty("color-scheme", isDark ? "dark" : "light");
   // Complete 19-token Material / semantic surface set (zero undefined tokens)
   root.style.setProperty("--md-sys-color-primary", tokens.accent);
-  root.style.setProperty("--md-sys-color-primary-rgb", hexToRgbTriplet(tokens.accent));
+  root.style.setProperty("--md-sys-color-primary-rgb", rgbChannels(tokens.accent));
   root.style.setProperty("--md-sys-color-on-primary", tokens.onAccent);
   root.style.setProperty("--md-sys-color-secondary", tokens.secondaryTint);
   root.style.setProperty("--md-sys-color-secondary-container", tokens.secondaryContainer);
@@ -335,6 +432,10 @@ export function applyReaderTheme(
   root.style.setProperty("--md-sys-color-inverse-surface", tokens.inverseSurface);
   root.style.setProperty("--md-sys-color-inverse-on-surface", tokens.inverseOnSurface);
   root.style.setProperty("--md-sys-color-error", tokens.error);
+  root.style.setProperty("--md-sys-color-on-error", tokens.onError);
+
+  // Semantic app tokens
+  root.style.setProperty("--natsu-streak-color", streakColor);
 
   // Reader semantic tokens
   root.style.setProperty("--reader-bg", tokens.canvasBackground);
@@ -343,6 +444,18 @@ export function applyReaderTheme(
   root.style.setProperty("--reader-accent", tokens.accent);
   root.style.setProperty("--reader-warm", tokens.tertiaryWarm);
   root.style.setProperty("--reader-paper", tokens.paperSurface);
+  root.style.setProperty("--reader-danger", tokens.error);
+  root.style.setProperty("--reader-streak", tokens.streak);
+  root.style.setProperty(
+    "--segmented-indicator-bg",
+    isDark ? tokens.elevatedOverlayHigh : tokens.surfaceContainerLowest
+  );
+  root.style.setProperty(
+    "--segmented-indicator-shadow",
+    isDark
+      ? "inset 0 1px 0 rgb(255 255 255 / 12%), 0 6px 16px rgb(0 0 0 / 34%)"
+      : "inset 0 1px 0 rgb(255 255 255 / 60%), 0 5px 12px rgb(37 55 69 / 9%)"
+  );
   root.style.setProperty("--focus-ring-color", focusTokens.color);
   root.style.setProperty("--focus-ring-halo", focusTokens.halo);
   root.style.setProperty("--cover-shade", isDark ? "rgb(4 7 11 / 82%)" : "rgb(15 39 48 / 78%)");

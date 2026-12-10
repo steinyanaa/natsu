@@ -490,33 +490,93 @@ function parseViewport(content: string | null | undefined): { width: number; hei
   return undefined;
 }
 
-function detectChapterLayout(
-  parsed: Document,
-  viewport: { width: number; height: number } | undefined,
-  spineProperties: string
-): "reflow" | "fixed" | "vertical" {
-  const htmlClass = parsed.documentElement.getAttribute("class") ?? "";
-  const bodyClass = parsed.body.getAttribute("class") ?? "";
-  const classText = `${htmlClass} ${bodyClass}`;
-  const bodyHtml = parsed.body.innerHTML;
+export interface ChapterLayoutInput {
+  bodyHtml: string;
+  htmlClass?: string;
+  bodyClass?: string;
+  htmlStyle?: string;
+  bodyStyle?: string;
+  viewport?: { width: number; height: number };
+  spineProperties?: string;
+  packageLayout?: string;
+}
+
+function isFullPageSvgChapter(bodyHtml: string): boolean {
+  const withoutIgnored = bodyHtml
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+
+  const svgMatches = withoutIgnored.match(/<svg\b[^>]*?(?:\/>|>[\s\S]*?<\/svg>)/gi) ?? [];
+
+  if (svgMatches.length !== 1) {
+    return false;
+  }
+
+  if (!/^<svg\b[^>]*\bviewBox\s*=/i.test(svgMatches[0])) {
+    return false;
+  }
+
+  const outsideSvg = withoutIgnored.replace(svgMatches[0], "");
+
+  if (/<svg\b/i.test(outsideSvg) || /<img\b/i.test(outsideSvg)) {
+    return false;
+  }
+
+  const outsideText = outsideSvg
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;|&#x0*a0;/gi, " ")
+    .trim();
+
+  return outsideText.length === 0;
+}
+
+export function classifyChapterLayout(input: ChapterLayoutInput): "reflow" | "fixed" | "vertical" {
+  const classText = `${input.htmlClass ?? ""} ${input.bodyClass ?? ""}`;
+  const spineProperties = input.spineProperties ?? "";
+  const packageLayout = input.packageLayout ?? "";
+  const isVertical =
+    /(?:^|\s)vrtl(?:\s|$)/i.test(classText) ||
+    /(?:-epub-)?writing-mode\s*:\s*(?:vertical-rl|tb-rl)/i.test(
+      `${input.htmlStyle ?? ""};${input.bodyStyle ?? ""};${input.bodyHtml}`
+    );
+
+  if (/(?:^|\s)rendition:layout-reflowable(?:\s|$)/i.test(spineProperties)) {
+    return isVertical ? "vertical" : "reflow";
+  }
 
   if (
-    viewport ||
+    input.viewport ||
     /(?:^|\s)(?:cov|cov2|cov3|duokan-image-single|duokan-page-fullscreen|duokan-page-fitwindow)(?:\s|$)/i.test(classText) ||
     /(?:duokan-page-fullscreen|duokan-page-fitwindow|rendition:layout-pre-paginated)/i.test(spineProperties) ||
-    /<svg[\s\S]+viewBox=/i.test(bodyHtml)
+    /^pre-paginated$/i.test(packageLayout.trim()) ||
+    isFullPageSvgChapter(input.bodyHtml)
   ) {
     return "fixed";
   }
 
-  if (
-    /(?:^|\s)vrtl(?:\s|$)/i.test(classText) ||
-    /(?:-epub-)?writing-mode\s*:\s*(?:vertical-rl|tb-rl)/i.test(`${parsed.documentElement.getAttribute("style") ?? ""};${parsed.body.getAttribute("style") ?? ""};${bodyHtml}`)
-  ) {
+  if (isVertical) {
     return "vertical";
   }
 
   return "reflow";
+}
+
+function detectChapterLayout(
+  parsed: Document,
+  viewport: { width: number; height: number } | undefined,
+  spineProperties: string,
+  packageLayout = ""
+): "reflow" | "fixed" | "vertical" {
+  return classifyChapterLayout({
+    bodyHtml: parsed.body.innerHTML,
+    htmlClass: parsed.documentElement.getAttribute("class") ?? "",
+    bodyClass: parsed.body.getAttribute("class") ?? "",
+    htmlStyle: parsed.documentElement.getAttribute("style") ?? "",
+    bodyStyle: parsed.body.getAttribute("style") ?? "",
+    viewport,
+    spineProperties,
+    packageLayout
+  });
 }
 
 function sanitizeChapter(
@@ -524,7 +584,8 @@ function sanitizeChapter(
   chapterPath: string,
   resources: Map<string, string>,
   stylesheets: Map<string, string>,
-  spineProperties: string
+  spineProperties: string,
+  packageLayout = ""
 ): ChapterSanitizeResult {
   const safeHtml = sanitizeReaderHtmlSource(html);
   const parsed = new DOMParser().parseFromString(safeHtml, "text/html");
@@ -532,7 +593,7 @@ function sanitizeChapter(
   const scopedStyles: string[] = [];
   const embeddedFonts: string[] = [];
   const viewport = parseViewport(parsed.querySelector("meta[name='viewport' i]")?.getAttribute("content"));
-  const layout = detectChapterLayout(parsed, viewport, spineProperties);
+  const layout = detectChapterLayout(parsed, viewport, spineProperties, packageLayout);
 
   cleanDocument(parsed, chapterPath, resources);
   parsed.querySelectorAll("link[rel]").forEach((node) => {
@@ -606,6 +667,11 @@ function parseOpf(opf: string) {
   const coverId = byLocalName(document, "meta").find(
     (meta) => meta.getAttribute("name")?.toLowerCase() === "cover"
   )?.getAttribute("content") ?? "";
+  const packageLayout = textOf(
+    byLocalName(document, "meta").find(
+      (meta) => meta.getAttribute("property")?.trim().toLowerCase() === "rendition:layout"
+    )
+  ).toLowerCase();
   const manifest = new Map<string, ManifestItem>();
 
   byLocalName(document, "item").forEach((item) => {
@@ -640,7 +706,8 @@ function parseOpf(opf: string) {
     manifest,
     spine,
     tocId,
-    coverId
+    coverId,
+    packageLayout
   };
 }
 
@@ -707,31 +774,142 @@ function resolveTocItems(basePath: string, toc: TocItem[], chapterIds: Set<strin
     });
 }
 
+const MIN_DECOMPRESSION_CONCURRENCY = 4;
+const MAX_DECOMPRESSION_CONCURRENCY = 8;
+
+type ConcurrencyRunner = <T>(task: () => Promise<T>) => Promise<T>;
+
+export function getEpubDecompressionConcurrency(): number {
+  const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency : MIN_DECOMPRESSION_CONCURRENCY;
+
+  if (!Number.isFinite(cores) || cores <= 0) {
+    return MIN_DECOMPRESSION_CONCURRENCY;
+  }
+
+  return Math.min(MAX_DECOMPRESSION_CONCURRENCY, Math.max(MIN_DECOMPRESSION_CONCURRENCY, Math.floor(cores)));
+}
+
+function createConcurrencyLimiter(limit: number): ConcurrencyRunner {
+  const maxConcurrency = Math.max(1, Math.floor(limit));
+  let active = 0;
+  const queue: Array<() => void> = [];
+
+  const release = () => {
+    active -= 1;
+    const next = queue.shift();
+    if (next) {
+      next();
+    }
+  };
+
+  return async function runLimited<T>(task: () => Promise<T>): Promise<T> {
+    if (active >= maxConcurrency) {
+      await new Promise<void>((resolve) => {
+        queue.push(resolve);
+      });
+    }
+
+    active += 1;
+    try {
+      return await task();
+    } finally {
+      release();
+    }
+  };
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+  runLimited?: ConcurrencyRunner
+): Promise<R[]> {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const limit = Math.max(1, Math.min(Math.floor(concurrency), items.length));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  let hasError = false;
+  let firstError: unknown;
+
+  const runWorker = async () => {
+    while (!hasError) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+
+      if (currentIndex >= items.length) {
+        return;
+      }
+
+      try {
+        const execute = () => worker(items[currentIndex], currentIndex);
+        results[currentIndex] = runLimited ? await runLimited(execute) : await execute();
+      } catch (error) {
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+        return;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+
+  if (hasError) {
+    throw firstError;
+  }
+
+  return results;
+}
+
 export async function parseEpubDocument(blob: Blob, fallbackTitle: string): Promise<ParsedTextDocument> {
   const reader = new ZipReader(new BlobReader(blob));
   const entries = new Map((await reader.getEntries()).map((entry) => [normalizePath(entry.filename), entry]));
   const objectUrls: string[] = [];
+  const concurrency = getEpubDecompressionConcurrency();
+  const runLimited = createConcurrencyLimiter(concurrency);
 
   try {
     const container = await entryText(entries, "META-INF/container.xml");
     const opfPath = parseContainer(container);
     const opf = await entryText(entries, opfPath);
     const metadata = parseOpf(opf);
-    const resources = await createResourceMap(entries, opfPath, metadata.manifest, objectUrls);
-    const stylesheets = await createStylesheetMap(entries, opfPath, metadata.manifest);
-    const coverUrl = findCoverUrl(opfPath, metadata.manifest, metadata.coverId, resources);
     const tocItem =
       [...metadata.manifest.values()].find((item) => item.properties.includes("nav")) ??
       metadata.manifest.get(metadata.tocId) ??
       [...metadata.manifest.values()].find((item) => item.mediaType.includes("ncx"));
+    const tocPath = tocItem ? resolvePath(opfPath, tocItem.href) : undefined;
+
+    const resourcesPromise = createResourceMap(entries, opfPath, metadata.manifest, objectUrls, concurrency, runLimited);
+    const stylesheetsPromise = createStylesheetMap(entries, opfPath, metadata.manifest, concurrency, runLimited);
+    const tocTextPromise = tocPath
+      ? runLimited(() => entryText(entries, tocPath))
+      : Promise.resolve<string | undefined>(undefined);
+
+    let resources: Map<string, string>;
+    let stylesheets: Map<string, string>;
+    let tocText: string | undefined;
+
+    try {
+      [resources, stylesheets, tocText] = await Promise.all([
+        resourcesPromise,
+        stylesheetsPromise,
+        tocTextPromise
+      ]);
+    } catch (error) {
+      await Promise.allSettled([resourcesPromise, stylesheetsPromise, tocTextPromise]);
+      throw error;
+    }
+
+    const coverUrl = findCoverUrl(opfPath, metadata.manifest, metadata.coverId, resources);
 
     let toc: TocItem[] = [];
-
     let tocBasePath = opfPath;
 
-    if (tocItem) {
-      const tocPath = resolvePath(opfPath, tocItem.href);
-      const tocText = await entryText(entries, tocPath);
+    if (tocItem && tocPath && tocText !== undefined) {
       tocBasePath = tocPath;
       toc = tocItem.mediaType.includes("ncx") ? parseNcx(tocText) : parseNavDocument(tocText);
     }
@@ -742,10 +920,9 @@ export async function parseEpubDocument(blob: Blob, fallbackTitle: string): Prom
         .map((item) => [resolvePath(tocBasePath, item.href as string), item.label])
     );
 
-    const chapters: TextChapter[] = [];
-
     const linearSpine = metadata.spine.filter((item) => item.linear);
     const spine = linearSpine.length ? linearSpine : metadata.spine;
+    const validSpineEntries: Array<{ chapterPath: string; spineProperties: string }> = [];
 
     for (const spineItem of spine) {
       const manifestItem = metadata.manifest.get(spineItem.idref);
@@ -753,21 +930,40 @@ export async function parseEpubDocument(blob: Blob, fallbackTitle: string): Prom
         continue;
       }
 
-      const chapterPath = resolvePath(opfPath, manifestItem.href);
-      const chapterText = await entryText(entries, chapterPath);
-      const sanitized = sanitizeChapter(chapterText, chapterPath, resources, stylesheets, spineItem.properties);
+      validSpineEntries.push({
+        chapterPath: resolvePath(opfPath, manifestItem.href),
+        spineProperties: spineItem.properties
+      });
+    }
 
-      chapters.push({
+    const chapterTexts = await mapWithConcurrency(
+      validSpineEntries,
+      concurrency,
+      ({ chapterPath }) => entryText(entries, chapterPath),
+      runLimited
+    );
+
+    const chapters: TextChapter[] = validSpineEntries.map(({ chapterPath, spineProperties }, index) => {
+      const sanitized = sanitizeChapter(
+        chapterTexts[index],
+        chapterPath,
+        resources,
+        stylesheets,
+        spineProperties,
+        metadata.packageLayout
+      );
+
+      return {
         id: chapterDomId(chapterPath),
-        title: tocByPath.get(chapterPath) || sanitized.title || `Chapter ${chapters.length + 1}`,
+        title: tocByPath.get(chapterPath) || sanitized.title || `Chapter ${index + 1}`,
         html: sanitized.html,
         plainText: sanitized.text,
         frameHtml: sanitized.frameHtml,
         layout: sanitized.layout,
         viewport: sanitized.viewport,
         embeddedFonts: sanitized.embeddedFonts.length ? sanitized.embeddedFonts : undefined
-      });
-    }
+      };
+    });
 
     const chapterToc = chapters.map((chapter) => ({ id: chapter.id, label: chapter.title }));
     const resolvedToc = resolveTocItems(tocBasePath, toc, new Set(chapters.map((chapter) => chapter.id)));
@@ -802,7 +998,9 @@ async function createResourceMap(
   entries: Map<string, Entry>,
   opfPath: string,
   manifest: Map<string, ManifestItem>,
-  objectUrls: string[]
+  objectUrls: string[],
+  concurrency: number,
+  runLimited?: ConcurrencyRunner
 ): Promise<Map<string, string>> {
   const resources = new Map<string, string>();
   const candidates = new Map<string, string>();
@@ -820,13 +1018,22 @@ async function createResourceMap(
     }
   });
 
-  for (const [resourcePath, mimeType] of candidates) {
-    const blob = await entryBlob(entries, resourcePath, mimeType);
+  const candidateEntries = [...candidates.entries()];
+  const blobs = await mapWithConcurrency(
+    candidateEntries,
+    concurrency,
+    ([resourcePath, mimeType]) => entryBlob(entries, resourcePath, mimeType),
+    runLimited
+  );
+
+  for (let index = 0; index < candidateEntries.length; index += 1) {
+    const blob = blobs[index];
 
     if (!blob) {
       continue;
     }
 
+    const [resourcePath] = candidateEntries[index];
     const url = URL.createObjectURL(blob);
     objectUrls.push(url);
     resources.set(resourcePath, url);
@@ -838,7 +1045,9 @@ async function createResourceMap(
 async function createStylesheetMap(
   entries: Map<string, Entry>,
   opfPath: string,
-  manifest: Map<string, ManifestItem>
+  manifest: Map<string, ManifestItem>,
+  concurrency: number,
+  runLimited?: ConcurrencyRunner
 ): Promise<Map<string, string>> {
   const stylesheets = new Map<string, string>();
   const candidates = new Set<string>();
@@ -855,11 +1064,25 @@ async function createStylesheetMap(
     }
   });
 
-  for (const stylesheetPath of candidates) {
-    try {
-      stylesheets.set(stylesheetPath, await entryText(entries, stylesheetPath));
-    } catch {
-      // Broken stylesheet references are common in hand-made EPUBs; keep reading.
+  const candidatePaths = [...candidates];
+  const contents = await mapWithConcurrency(
+    candidatePaths,
+    concurrency,
+    async (stylesheetPath) => {
+      try {
+        return await entryText(entries, stylesheetPath);
+      } catch {
+        // Broken stylesheet references are common in hand-made EPUBs; keep reading.
+        return undefined;
+      }
+    },
+    runLimited
+  );
+
+  for (let index = 0; index < candidatePaths.length; index += 1) {
+    const css = contents[index];
+    if (css !== undefined) {
+      stylesheets.set(candidatePaths[index], css);
     }
   }
 

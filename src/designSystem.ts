@@ -26,6 +26,8 @@ export interface NatsuColorTokens {
   inverseSurface: string;
   inverseOnSurface: string;
   error: string;
+  onError: string;
+  streak: string;
 }
 
 export interface ClampedCoverTint {
@@ -292,7 +294,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#D5ECF6",
       inverseSurface: "#162630",
       inverseOnSurface: "#EFF7FB",
-      error: "#B3261E"
+      error: "#B3261E",
+      onError: "#FFFFFF",
+      streak: "#9E3400"
     },
     dark: {
       isDark: true,
@@ -313,7 +317,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#233B4B",
       inverseSurface: "#E6F2F8",
       inverseOnSurface: "#142A35",
-      error: "#FFB4AB"
+      error: "#FFB4AB",
+      onError: "#690005",
+      streak: "#FFB74D"
     }
   },
   seaside: {
@@ -336,7 +342,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#D2ECE3",
       inverseSurface: "#142C2B",
       inverseOnSurface: "#EDF8F4",
-      error: "#B3261E"
+      error: "#B3261E",
+      onError: "#FFFFFF",
+      streak: "#9E3400"
     },
     dark: {
       isDark: true,
@@ -357,7 +365,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#23413F",
       inverseSurface: "#E4F4F0",
       inverseOnSurface: "#123030",
-      error: "#FFB4AB"
+      error: "#FFB4AB",
+      onError: "#690005",
+      streak: "#FFB74D"
     }
   },
   natsumatsuri: {
@@ -380,7 +390,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#F0DFCB",
       inverseSurface: "#1B1F2A",
       inverseOnSurface: "#DFE2F1",
-      error: "#B3261E"
+      error: "#AE231B",
+      onError: "#FFFFFF",
+      streak: "#9E3400"
     },
     dark: {
       isDark: true,
@@ -401,7 +413,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#414656",
       inverseSurface: "#DFE2F1",
       inverseOnSurface: "#2C303B",
-      error: "#FFB4AB"
+      error: "#FFB4AB",
+      onError: "#690005",
+      streak: "#FFB74D"
     }
   },
   "google-night": {
@@ -424,7 +438,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#DCE5F5",
       inverseSurface: "#202124",
       inverseOnSurface: "#E8EAED",
-      error: "#B3261E"
+      error: "#B3261E",
+      onError: "#FFFFFF",
+      streak: "#9E3400"
     },
     dark: {
       isDark: true,
@@ -445,7 +461,9 @@ export const PRESET_PALETTES: Record<ThemeName, { light: NatsuColorTokens; dark:
       secondaryContainer: "#363D49",
       inverseSurface: "#E8EAED",
       inverseOnSurface: "#202124",
-      error: "#F28B82"
+      error: "#F28B82",
+      onError: "#690005",
+      streak: "#FFB74D"
     }
   }
 };

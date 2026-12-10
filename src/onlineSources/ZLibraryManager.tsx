@@ -100,9 +100,8 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
       {/* Login / logout actions */}
       {zlib.loggedIn ? (
         <button
-          className="soft-button pressable"
+          className="soft-button pressable zlib-logout-btn"
           type="button"
-          style={{ color: "var(--reader-danger, #b3261e)", borderColor: "var(--reader-danger, #b3261e)" }}
           onClick={handleLogout}
         >
           退出登录

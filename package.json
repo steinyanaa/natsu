@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "verify": "npm run typecheck && npm run test:unit",
     "build": "npm run build:electron && vite build",
-    "build:ci": "npm run verify && npm run build",
+    "check:bundle": "node scripts/check-startup-bundle.mjs",
+    "build:ci": "npm run verify && npm run build && npm run check:bundle",
     "start": "npm run build && electron .",
     "dist": "npm run build:ci && electron-builder"
   },

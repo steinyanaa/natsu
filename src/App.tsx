@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
   FolderOpen,
   FolderPlus,
   Globe2,
@@ -22,8 +23,10 @@ import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
 import { LoadingStrip } from "./reader/ReaderState";
 import { applyReaderTheme } from "./themeEngine";
+import { isEveningWarmthActive } from "./reader/pageColorTransform";
 import { extractSeedFromImage } from "./reader/coverThemeColor";
 import type { BookRecord, Collection, ReaderPreferences } from "./types";
+import { extractDroppedFilePaths } from "./app/droppedFilePaths";
 import { useLibrary } from "./app/useLibrary";
 import { useReaderNavigation } from "./app/useReaderNavigation";
 import { useCovers } from "./app/useCovers";
@@ -158,15 +161,7 @@ function useEveningMode(preferences: ReaderPreferences) {
         document.documentElement.removeAttribute("data-evening");
         return;
       }
-      const now = new Date();
-      const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      const start = preferences.wellness.eveningModeStart ?? "20:00";
-      const end   = preferences.wellness.eveningModeEnd   ?? "06:00";
-      // Crosses midnight if start > end
-      const isEvening = start > end
-        ? (hhmm >= start || hhmm < end)
-        : (hhmm >= start && hhmm < end);
-      document.documentElement.dataset.evening = isEvening ? "true" : "false";
+      document.documentElement.dataset.evening = isEveningWarmthActive(preferences.wellness) ? "true" : "false";
     };
     check();
     const id = setInterval(check, 60_000);
@@ -255,11 +250,12 @@ export function App() {
   useApplyPreferences(preferences);
   useEveningMode(preferences);
 
+  const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
+
   useEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     let cancelled = false;
-    const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
 
     const apply = async () => {
       if (preferences.coverTheme && activeBook && activeCoverUrl) {
@@ -279,7 +275,7 @@ export function App() {
       cancelled = true;
       media.removeEventListener("change", apply);
     };
-  }, [activeBook, coverUrls, preferences]);
+  }, [activeBook, activeCoverUrl, preferences]);
 
   const t = useMemo(() => createTranslator(preferences.language), [preferences.language]);
   const recentBook = useMemo(
@@ -341,6 +337,16 @@ export function App() {
     });
   }, [openBookHook, setBooks]);
 
+  const handleSelectBook = useCallback((id: string, ctrl: boolean) => {
+    if (ctrl) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+      });
+    }
+  }, []);
+
   // 弹确认框
   const removeBook = useCallback((book: BookRecord) => {
     setConfirmBook(book);
@@ -374,11 +380,10 @@ export function App() {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setDragActive(false);
-    const paths: string[] = [];
-    for (const file of Array.from(e.dataTransfer.files)) {
-      const p = (file as File & { path?: string }).path;
-      if (p) paths.push(p);
-    }
+    const paths = extractDroppedFilePaths(
+      e.dataTransfer.files,
+      (file) => window.readerApi.getPathForFile(file)
+    );
     if (!paths.length) return;
     setImporting(true);
     try {
@@ -600,19 +605,22 @@ export function App() {
 
           <div className="toolbar-right">
             {section !== "stats" && section !== "recent" && (
-              <select
-                className="sort-select"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as ShelfSort)}
-                aria-label={t("sortBy")}
-                title={t("sortBy")}
-              >
-                <option value="recent">{t("sortRecent")}</option>
-                <option value="title">{t("sortTitle")}</option>
-                <option value="author">{t("sortAuthor")}</option>
-                <option value="progress">{t("sortProgress")}</option>
-                <option value="size">{t("sortSize")}</option>
-              </select>
+              <span className="sort-select-wrap">
+                <select
+                  className="sort-select"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as ShelfSort)}
+                  aria-label={t("sortBy")}
+                  title={t("sortBy")}
+                >
+                  <option value="recent">{t("sortRecent")}</option>
+                  <option value="title">{t("sortTitle")}</option>
+                  <option value="author">{t("sortAuthor")}</option>
+                  <option value="progress">{t("sortProgress")}</option>
+                  <option value="size">{t("sortSize")}</option>
+                </select>
+                <ChevronDown className="sort-select-chevron" size={14} aria-hidden="true" />
+              </span>
             )}
             <ViewMorph value={view} t={t} onChange={setView} />
           </div>
@@ -661,15 +669,7 @@ export function App() {
             onOpen={openBook}
             onRemove={removeBook}
             onEdit={setEditBook}
-            onSelect={(id, ctrl) => {
-              if (ctrl) {
-                setSelectedIds((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(id)) next.delete(id); else next.add(id);
-                  return next;
-                });
-              }
-            }}
+            onSelect={handleSelectBook}
             onToggleCollection={toggleBookInCollection}
             onRefetchCover={refetchCover}
             fetchingCoverIds={fetchingCoverIds}

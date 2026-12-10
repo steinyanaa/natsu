@@ -41,6 +41,7 @@ import { shouldPersistReadingSession } from "./readingSessionPersistence";
 import { formatChapterEta } from "./chapterEta";
 import { shouldRevealChromeFromPointer } from "./readerChromePointer";
 import { resolveTurnDistance } from "./pageTurnDistance";
+import { composePageColorTransform, isEveningWarmthActive } from "./pageColorTransform";
 
 type ReaderPanelTab = "contents" | "bookmarks" | "notes";
 const loadSettingsPanel = () => import("../settings/SettingsPanel");
@@ -92,6 +93,7 @@ export function ReaderScreen({
   const [exportOpen, setExportOpen] = useState(false);
   const [bookmarkRenameTarget, setBookmarkRenameTarget] = useState<BookmarkRecord | undefined>();
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [eveningWarmth, setEveningWarmth] = useState(() => isEveningWarmthActive(preferences.wellness));
   const shellRef = useRef<HTMLElement | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
   const sessionStartRef = useRef(Date.now());
@@ -131,6 +133,28 @@ export function ReaderScreen({
   useEffect(() => {
     void window.readerApi.getGoalStats().then(setGoalStats);
   }, []);
+
+  useEffect(() => {
+    const syncEvening = () => {
+      setEveningWarmth(isEveningWarmthActive(preferences.wellness));
+    };
+    syncEvening();
+    const id = window.setInterval(syncEvening, 60_000);
+    return () => window.clearInterval(id);
+  }, [preferences.wellness]);
+
+  const mediaColorTransform = composePageColorTransform({
+    brightness: preferences.brightness,
+    eveningWarmth,
+    comicNightFilter: preferences.comicNightFilter ?? "off",
+    paneKind: book.format === "pdf" ? "pdf" : "comic"
+  });
+  const textColorTransform = composePageColorTransform({
+    brightness: preferences.brightness,
+    eveningWarmth,
+    comicNightFilter: "off",
+    paneKind: "text"
+  });
 
   const handleBack = useCallback(async () => {
     const flushOptions = {
@@ -422,8 +446,12 @@ export function ReaderScreen({
 
   const handleStageClick = useCallback(
     (e: MouseEvent<HTMLElement>) => {
-      // Ignore clicks inside toolbar, TOC panel, settings panel, or bottom overlay stack
-      if ((e.target as HTMLElement).closest(".reader-toolbar, .toc-panel, .settings-panel, .reader-bottom-stack")) {
+      // Ignore clicks inside toolbar, bottom rail, TOC panel, settings panel, or bottom overlay stack
+      if (
+        (e.target as HTMLElement).closest(
+          ".reader-toolbar, .reader-bottom-rail, .comic-scrubber, .reader-scrubber, .toc-panel, .settings-panel, .reader-bottom-stack"
+        )
+      ) {
         return;
       }
       // If a panel is open, any click just reveals chrome (hides nothing)
@@ -618,19 +646,22 @@ export function ReaderScreen({
       data-page-margin={preferences.pageMargin === "normal" ? undefined : preferences.pageMargin}
       onPointerMove={(event) => {
         const now = Date.now();
-        if (shouldRevealChromeFromPointer(event.clientY, lastRevealRef.current, now)) {
+        if (
+          shouldRevealChromeFromPointer(
+            event.clientY,
+            lastRevealRef.current,
+            now,
+            undefined,
+            undefined,
+            shellRef.current?.clientHeight
+          )
+        ) {
           lastRevealRef.current = now;
           revealChrome();
         }
       }}
       onClick={handleStageClick}
     >
-      {preferences.brightness < 0.99 && (
-        <div
-          className="reader-brightness-overlay"
-          style={{ opacity: 1 - preferences.brightness }}
-        />
-      )}
       <header
         className="reader-toolbar"
         aria-label="阅读工具栏"
@@ -803,7 +834,15 @@ export function ReaderScreen({
         />
       )}
 
-      <section className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}>
+      <section
+        className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}
+        style={
+          {
+            "--reader-page-media-filter": mediaColorTransform.cssFilter,
+            "--reader-page-text-filter": textColorTransform.cssFilter
+          } as React.CSSProperties
+        }
+      >
         <aside id="reader-toc-panel" className="toc-panel" aria-hidden={!tocOpen}>
           <SegmentedControl
             value={panelTab}
@@ -896,18 +935,20 @@ export function ReaderScreen({
             onClose={() => setTtsOpen(false)}
           />
         )}
-
-        {chapters.length > 1 && progress.kind !== "page" && (
-          <ReaderScrubber
-            progress={progress}
-            chapters={chapters}
-            toc={toc}
-            onSeekChapter={handleScrubberSeek}
-            reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
-            onFocusCapture={handleToolbarFocus}
-          />
-        )}
       </div>
+
+      {chapters.length > 1 && progress.kind !== "page" && (
+        <ReaderScrubber
+          progress={progress}
+          chapters={chapters}
+          toc={toc}
+          onSeekChapter={handleScrubberSeek}
+          reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
+          brightness={preferences.brightness}
+          brightnessLabel={t("brightness")}
+          onFocusCapture={handleToolbarFocus}
+        />
+      )}
 
       <SearchPanel
         chapters={chapters}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  classifyChapterLayout,
   resolveReaderMediaUrl,
   rewriteReaderCssUrls,
   sanitizeReaderHtmlSource,
@@ -114,5 +115,117 @@ describe("rewriteReaderCssUrls", () => {
     expect(result).not.toContain("../missing.png");
     expect(result).toContain("url(\"\")");
     expect(result).toContain(".c { color: red; }");
+  });
+});
+
+describe("classifyChapterLayout", () => {
+  it("keeps reflowable prose chapters with an inline svg in reflow layout", () => {
+    const bodyHtml = `
+      <h1>Chapter 1</h1>
+      <div class="divider">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 12" width="120" height="12">
+          <line x1="0" y1="6" x2="120" y2="6" stroke="currentColor" />
+        </svg>
+      </div>
+      <p>The morning train arrived right on schedule.</p>
+    `;
+
+    expect(classifyChapterLayout({ bodyHtml })).toBe("reflow");
+  });
+
+  it("keeps chapters with multiple inline svgs in reflow layout", () => {
+    const bodyHtml = `
+      <p>First diagram:</p>
+      <svg viewBox="0 0 100 50"><rect width="100" height="50" /></svg>
+      <p>Second diagram:</p>
+      <svg viewBox="0 0 100 50"><circle cx="50" cy="25" r="20" /></svg>
+    `;
+
+    expect(classifyChapterLayout({ bodyHtml })).toBe("reflow");
+    expect(
+      classifyChapterLayout({
+        bodyHtml: `
+          <svg viewBox="0 0 100 50"><rect width="100" height="50" /></svg>
+          <svg viewBox="0 0 100 50"><circle cx="50" cy="25" r="20" /></svg>
+        `
+      })
+    ).toBe("reflow");
+  });
+
+  it("keeps chapters with an inline svg and outside img in reflow layout", () => {
+    const bodyHtml = `
+      <svg viewBox="0 0 120 12"><line x1="0" y1="6" x2="120" y2="6" /></svg>
+      <img src="blob:illustration" alt="" />
+    `;
+
+    expect(classifyChapterLayout({ bodyHtml })).toBe("reflow");
+  });
+
+  it("keeps vertical-writing chapters with inline svgs in vertical layout", () => {
+    const bodyHtml = `
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" /></svg>
+      <p>縦書きの本文テキスト</p>
+    `;
+
+    expect(classifyChapterLayout({ bodyHtml, htmlClass: "vrtl" })).toBe("vertical");
+    expect(classifyChapterLayout({ bodyHtml, bodyStyle: "writing-mode: vertical-rl;" })).toBe("vertical");
+  });
+
+  it("classifies full-page svg covers without outside prose as fixed", () => {
+    const bodyHtml = `
+      <!-- Calibre SVG cover -->
+      <style>body { margin: 0; }</style>
+      <div class="cover-wrap">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800" width="100%" height="100%">
+          <image width="1200" height="1800" href="blob:cover" />
+        </svg>
+      </div>
+    `;
+
+    expect(classifyChapterLayout({ bodyHtml })).toBe("fixed");
+  });
+
+  it("classifies self-closing full-page svg wrappers as fixed", () => {
+    const bodyHtml = `
+      <!-- Self-closing SVG page -->
+      <div class="page"><svg viewBox="0 0 800 1200" /></div>
+    `;
+
+    expect(classifyChapterLayout({ bodyHtml })).toBe("fixed");
+  });
+
+  it("classifies explicit viewport, spine pre-paginated, and package pre-paginated chapters as fixed", () => {
+    const proseHtml = "<p>Fixed-layout page text</p>";
+
+    expect(classifyChapterLayout({ bodyHtml: proseHtml, viewport: { width: 800, height: 1200 } })).toBe("fixed");
+    expect(
+      classifyChapterLayout({
+        bodyHtml: proseHtml,
+        spineProperties: "page-spread-right rendition:layout-pre-paginated"
+      })
+    ).toBe("fixed");
+    expect(classifyChapterLayout({ bodyHtml: proseHtml, packageLayout: "pre-paginated" })).toBe("fixed");
+  });
+
+  it("honors spine-level rendition:layout-reflowable overrides over fixed indicators", () => {
+    const fullPageSvg = `<svg viewBox="0 0 1200 1800"><image href="blob:cover" /></svg>`;
+
+    expect(
+      classifyChapterLayout({
+        bodyHtml: fullPageSvg,
+        viewport: { width: 800, height: 1200 },
+        packageLayout: "pre-paginated",
+        spineProperties: "rendition:layout-reflowable"
+      })
+    ).toBe("reflow");
+
+    expect(
+      classifyChapterLayout({
+        bodyHtml: "<p>縦書き本文</p>",
+        htmlClass: "vrtl",
+        packageLayout: "pre-paginated",
+        spineProperties: "rendition:layout-reflowable"
+      })
+    ).toBe("vertical");
   });
 });

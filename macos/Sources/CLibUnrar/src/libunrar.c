@@ -1,95 +1,101 @@
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "libunrar.h"
 
 #include <dlfcn.h>
-#include <errno.h>
-#include <fcntl.h>
+#include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <sys/types.h>
-#include <unistd.h>
-
-/* ─── Internal types ──────────────────────────────────────────────────────── */
 
 typedef struct {
     char *name;
-    bool is_directory;
+    uint64_t data_offset;
     uint64_t packed_size;
     uint64_t unpacked_size;
-    uint64_t data_offset;
-    uint8_t compression_method;
+    bool is_directory;
     bool is_stored;
-    bool is_rar5;
 } NatsuUnrarEntry;
 
 struct NatsuUnrarArchive {
-    int fd;
+    FILE *file;
     char *file_path;
-    uint64_t file_size;
-    bool is_rar5;
+    NatsuUnrarFormat format;
     NatsuUnrarEntry *entries;
     size_t entry_count;
     size_t entry_capacity;
+    pthread_mutex_t lock;
 };
 
-/* ─── Low-level POSIX pread helpers (zero full-file buffering) ────────────── */
+static pthread_mutex_t g_handle_count_lock = PTHREAD_MUTEX_INITIALIZER;
+static int64_t g_active_handle_count = 0;
 
-static bool pread_exact(int fd, void *buf, size_t count, uint64_t offset) {
-    uint8_t *dst = (uint8_t *)buf;
-    size_t total = 0;
-    while (total < count) {
-        ssize_t n = pread(fd, dst + total, count - total, (off_t)(offset + total));
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        if (n == 0) {
-            return false;
-        }
-        total += (size_t)n;
-    }
-    return true;
+static void increment_handle_count(void) {
+    pthread_mutex_lock(&g_handle_count_lock);
+    g_active_handle_count += 1;
+    pthread_mutex_unlock(&g_handle_count_lock);
 }
 
-static uint16_t read_le16(const uint8_t *p) {
+static void decrement_handle_count(void) {
+    pthread_mutex_lock(&g_handle_count_lock);
+    if (g_active_handle_count > 0) {
+        g_active_handle_count -= 1;
+    }
+    pthread_mutex_unlock(&g_handle_count_lock);
+}
+
+int64_t natsu_unrar_active_handle_count(void) {
+    pthread_mutex_lock(&g_handle_count_lock);
+    int64_t count = g_active_handle_count;
+    pthread_mutex_unlock(&g_handle_count_lock);
+    return count;
+}
+
+static uint16_t read_u16_le(const uint8_t *p) {
     return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
 }
 
-static uint32_t read_le32(const uint8_t *p) {
+static uint32_t read_u32_le(const uint8_t *p) {
     return (uint32_t)p[0]
         | ((uint32_t)p[1] << 8)
         | ((uint32_t)p[2] << 16)
         | ((uint32_t)p[3] << 24);
 }
 
-static bool read_vint(const uint8_t *buf, size_t len, size_t *pos, uint64_t *out) {
-    uint64_t value = 0;
-    unsigned shift = 0;
-    while (*pos < len && shift < 64) {
-        uint8_t byte = buf[*pos];
-        (*pos)++;
-        value |= (uint64_t)(byte & 0x7F) << shift;
-        if ((byte & 0x80) == 0) {
-            *out = value;
-            return true;
-        }
-        shift += 7;
+static bool read_exact(FILE *fp, uint8_t *buf, size_t len) {
+    if (len == 0) {
+        return true;
     }
-    return false;
+    return fread(buf, 1, len, fp) == len;
 }
 
-static bool read_vint_from_fd(int fd, uint64_t file_size, uint64_t *offset, uint64_t *out) {
+static bool seek_abs(FILE *fp, uint64_t offset) {
+    return fseeko(fp, (off_t)offset, SEEK_SET) == 0;
+}
+
+static uint64_t tell_abs(FILE *fp) {
+    off_t pos = ftello(fp);
+    return pos < 0 ? 0 : (uint64_t)pos;
+}
+
+static bool read_vint(FILE *fp, uint64_t *out_value, size_t *out_bytes_read) {
     uint64_t value = 0;
-    unsigned shift = 0;
-    while (*offset < file_size && shift < 64) {
+    unsigned int shift = 0;
+    size_t count = 0;
+
+    for (int i = 0; i < 10; i++) {
         uint8_t byte = 0;
-        if (!pread_exact(fd, &byte, 1, *offset)) {
+        if (fread(&byte, 1, 1, fp) != 1) {
             return false;
         }
-        (*offset)++;
-        value |= (uint64_t)(byte & 0x7F) << shift;
-        if ((byte & 0x80) == 0) {
-            *out = value;
+        count += 1;
+        value |= ((uint64_t)(byte & 0x7Fu)) << shift;
+        if ((byte & 0x80u) == 0) {
+            if (out_value) *out_value = value;
+            if (out_bytes_read) *out_bytes_read = count;
             return true;
         }
         shift += 7;
@@ -97,301 +103,264 @@ static bool read_vint_from_fd(int fd, uint64_t file_size, uint64_t *offset, uint
     return false;
 }
 
-static NatsuUnrarStatus append_entry(NatsuUnrarArchive *archive, const NatsuUnrarEntry *entry) {
+static bool append_entry(NatsuUnrarArchive *archive, NatsuUnrarEntry entry) {
     if (archive->entry_count >= archive->entry_capacity) {
-        size_t new_cap = archive->entry_capacity == 0 ? 32 : archive->entry_capacity * 2;
+        size_t next_cap = archive->entry_capacity == 0 ? 16 : archive->entry_capacity * 2;
         NatsuUnrarEntry *grown = (NatsuUnrarEntry *)realloc(
             archive->entries,
-            new_cap * sizeof(NatsuUnrarEntry)
+            next_cap * sizeof(NatsuUnrarEntry)
         );
         if (!grown) {
-            return NATSU_UNRAR_ERROR_OOM;
+            return false;
         }
         archive->entries = grown;
-        archive->entry_capacity = new_cap;
+        archive->entry_capacity = next_cap;
     }
-    archive->entries[archive->entry_count++] = *entry;
-    return NATSU_UNRAR_OK;
+    archive->entries[archive->entry_count++] = entry;
+    return true;
 }
 
-/* ─── RAR4 (Rar!\x1A\x07\x00) index parser ────────────────────────────────── */
+static NatsuUnrarStatus parse_rar4(NatsuUnrarArchive *archive, uint64_t file_size) {
+    uint64_t offset = 7; /* Past "Rar!\x1a\x07\x00" */
 
-static NatsuUnrarStatus index_rar4(NatsuUnrarArchive *archive) {
-    uint64_t pos = 7; /* after 7-byte RAR4 marker */
-
-    while (pos + 7 <= archive->file_size) {
-        uint8_t base[7];
-        if (!pread_exact(archive->fd, base, 7, pos)) {
+    while (offset + 7 <= file_size) {
+        if (!seek_abs(archive->file, offset)) {
             return NATSU_UNRAR_ERROR_IO;
+        }
+        uint8_t base[7];
+        if (!read_exact(archive->file, base, sizeof(base))) {
+            break;
         }
 
         uint8_t head_type = base[2];
-        uint16_t head_flags = read_le16(base + 3);
-        uint16_t head_size = read_le16(base + 5);
+        uint16_t head_flags = read_u16_le(base + 3);
+        uint16_t head_size = read_u16_le(base + 5);
 
-        if (head_size < 7 || pos + head_size > archive->file_size) {
-            return NATSU_UNRAR_ERROR_FORMAT;
+        if (head_size < 7) {
+            return NATSU_UNRAR_ERROR_CORRUPT;
         }
-
-        /* End of archive block */
         if (head_type == 0x7B) {
+            /* End-of-archive marker */
             break;
         }
 
         uint64_t add_size = 0;
         if (head_type == 0x74) {
-            /* FILE_HEAD */
+            /* File header */
             if (head_size < 32) {
-                return NATSU_UNRAR_ERROR_FORMAT;
+                return NATSU_UNRAR_ERROR_CORRUPT;
             }
-            uint8_t *hdr = (uint8_t *)malloc(head_size);
-            if (!hdr) {
-                return NATSU_UNRAR_ERROR_OOM;
+            uint8_t fhdr[25];
+            if (!read_exact(archive->file, fhdr, sizeof(fhdr))) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
             }
-            if (!pread_exact(archive->fd, hdr, head_size, pos)) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_IO;
-            }
+            uint64_t pack_size = read_u32_le(fhdr + 0);
+            uint64_t unp_size = read_u32_le(fhdr + 4);
+            uint8_t method = fhdr[18];
+            uint16_t name_size = read_u16_le(fhdr + 19);
 
-            uint64_t pack_size = read_le32(hdr + 7);
-            uint64_t unp_size = read_le32(hdr + 11);
-            uint8_t method = hdr[25];
-            uint16_t name_size = read_le16(hdr + 26);
-            size_t name_offset = 32;
-
-            if ((head_flags & 0x0100) != 0) {
-                if (head_size < 40) {
-                    free(hdr);
-                    return NATSU_UNRAR_ERROR_FORMAT;
+            if ((head_flags & 0x0100u) != 0) {
+                /* 64-bit high sizes */
+                uint8_t high[8];
+                if (!read_exact(archive->file, high, sizeof(high))) {
+                    return NATSU_UNRAR_ERROR_CORRUPT;
                 }
-                pack_size |= ((uint64_t)read_le32(hdr + 32) << 32);
-                unp_size |= ((uint64_t)read_le32(hdr + 36) << 32);
-                name_offset = 40;
+                pack_size |= ((uint64_t)read_u32_le(high + 0)) << 32;
+                unp_size |= ((uint64_t)read_u32_le(high + 4)) << 32;
             }
 
-            if (name_offset + name_size > head_size) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
+            if (name_size > head_size) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
             }
 
             char *name = (char *)malloc((size_t)name_size + 1);
             if (!name) {
-                free(hdr);
                 return NATSU_UNRAR_ERROR_OOM;
             }
-            memcpy(name, hdr + name_offset, name_size);
+            if (!read_exact(archive->file, (uint8_t *)name, name_size)) {
+                free(name);
+                return NATSU_UNRAR_ERROR_CORRUPT;
+            }
             name[name_size] = '\0';
-            /* Normalize backslash separators to forward slashes */
-            for (size_t i = 0; i < name_size; ++i) {
+
+            /* Normalize Windows backslashes to forward slashes */
+            for (size_t i = 0; i < name_size; i++) {
                 if (name[i] == '\\') name[i] = '/';
             }
 
-            NatsuUnrarEntry entry;
-            memset(&entry, 0, sizeof(entry));
-            entry.name = name;
-            entry.is_directory = ((head_flags & 0x00E0) == 0x00E0);
-            entry.packed_size = pack_size;
-            entry.unpacked_size = unp_size;
-            entry.data_offset = pos + head_size;
-            entry.compression_method = method;
-            entry.is_stored = (method == 0x30);
-            entry.is_rar5 = false;
-
-            free(hdr);
-
-            if (entry.data_offset + pack_size > archive->file_size) {
+            bool is_dir = (head_flags & 0x00E0u) == 0x00E0u;
+            uint64_t data_offset = offset + head_size;
+            if (data_offset + pack_size > file_size) {
                 free(name);
-                return NATSU_UNRAR_ERROR_FORMAT;
+                return NATSU_UNRAR_ERROR_CORRUPT;
             }
 
-            NatsuUnrarStatus st = append_entry(archive, &entry);
-            if (st != NATSU_UNRAR_OK) {
+            NatsuUnrarEntry entry;
+            entry.name = name;
+            entry.data_offset = data_offset;
+            entry.packed_size = pack_size;
+            entry.unpacked_size = unp_size;
+            entry.is_directory = is_dir;
+            entry.is_stored = (method == 0x30);
+
+            if (!append_entry(archive, entry)) {
                 free(name);
-                return st;
+                return NATSU_UNRAR_ERROR_OOM;
             }
 
             add_size = pack_size;
-        } else if ((head_flags & 0x8000) != 0) {
-            if (head_size < 11) {
-                return NATSU_UNRAR_ERROR_FORMAT;
+        } else if ((head_flags & 0x8000u) != 0) {
+            uint8_t sz[4];
+            if (!read_exact(archive->file, sz, sizeof(sz))) {
+                break;
             }
-            uint8_t add_buf[4];
-            if (!pread_exact(archive->fd, add_buf, 4, pos + 7)) {
-                return NATSU_UNRAR_ERROR_IO;
-            }
-            add_size = read_le32(add_buf);
+            add_size = read_u32_le(sz);
         }
 
-        uint64_t next_pos = pos + head_size + add_size;
-        if (next_pos <= pos) {
-            return NATSU_UNRAR_ERROR_FORMAT;
+        uint64_t next_offset = offset + head_size + add_size;
+        if (next_offset <= offset || next_offset > file_size) {
+            break;
         }
-        pos = next_pos;
+        offset = next_offset;
     }
 
-    return NATSU_UNRAR_OK;
+    return NATSU_UNRAR_SUCCESS;
 }
 
-/* ─── RAR5 (Rar!\x1A\x07\x01\x00) index parser ────────────────────────────── */
+static NatsuUnrarStatus parse_rar5(NatsuUnrarArchive *archive, uint64_t file_size) {
+    uint64_t offset = 8; /* Past "Rar!\x1a\x07\x01\x00" */
 
-static NatsuUnrarStatus index_rar5(NatsuUnrarArchive *archive) {
-    uint64_t pos = 8; /* after 8-byte RAR5 signature */
-
-    while (pos + 5 <= archive->file_size) {
-        /* 4-byte header CRC32 */
-        pos += 4;
-
-        uint64_t head_size = 0;
-        if (!read_vint_from_fd(archive->fd, archive->file_size, &pos, &head_size)) {
-            return NATSU_UNRAR_ERROR_FORMAT;
-        }
-        if (head_size == 0 || head_size > (16ULL * 1024ULL * 1024ULL) || pos + head_size > archive->file_size) {
-            return NATSU_UNRAR_ERROR_FORMAT;
-        }
-
-        uint8_t *hdr = (uint8_t *)malloc((size_t)head_size);
-        if (!hdr) {
-            return NATSU_UNRAR_ERROR_OOM;
-        }
-        if (!pread_exact(archive->fd, hdr, (size_t)head_size, pos)) {
-            free(hdr);
+    while (offset + 5 <= file_size) {
+        if (!seek_abs(archive->file, offset)) {
             return NATSU_UNRAR_ERROR_IO;
         }
 
-        uint64_t data_offset = pos + head_size;
-        size_t cursor = 0;
-        uint64_t head_type = 0;
-        uint64_t head_flags = 0;
-        uint64_t extra_size = 0;
-        uint64_t data_size = 0;
-
-        if (!read_vint(hdr, (size_t)head_size, &cursor, &head_type) ||
-            !read_vint(hdr, (size_t)head_size, &cursor, &head_flags)) {
-            free(hdr);
-            return NATSU_UNRAR_ERROR_FORMAT;
-        }
-
-        if ((head_flags & 0x0001) != 0) {
-            if (!read_vint(hdr, (size_t)head_size, &cursor, &extra_size)) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
-            }
-        }
-        if ((head_flags & 0x0002) != 0) {
-            if (!read_vint(hdr, (size_t)head_size, &cursor, &data_size)) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
-            }
-        }
-
-        /* End of archive header (type 5) */
-        if (head_type == 5) {
-            free(hdr);
+        uint8_t crc_buf[4];
+        if (!read_exact(archive->file, crc_buf, sizeof(crc_buf))) {
             break;
         }
 
-        /* File header (type 2) */
+        uint64_t head_size = 0;
+        size_t head_size_len = 0;
+        if (!read_vint(archive->file, &head_size, &head_size_len)) {
+            return NATSU_UNRAR_ERROR_CORRUPT;
+        }
+
+        uint64_t header_body_start = offset + 4 + head_size_len;
+        uint64_t header_end = header_body_start + head_size;
+        if (header_end > file_size) {
+            return NATSU_UNRAR_ERROR_CORRUPT;
+        }
+
+        uint64_t head_type = 0;
+        uint64_t head_flags = 0;
+        if (!read_vint(archive->file, &head_type, NULL) ||
+            !read_vint(archive->file, &head_flags, NULL)) {
+            return NATSU_UNRAR_ERROR_CORRUPT;
+        }
+
+        uint64_t extra_size = 0;
+        uint64_t data_size = 0;
+        if ((head_flags & 0x0001u) != 0) {
+            if (!read_vint(archive->file, &extra_size, NULL)) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
+            }
+        }
+        if ((head_flags & 0x0002u) != 0) {
+            if (!read_vint(archive->file, &data_size, NULL)) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
+            }
+        }
+
+        if (head_type == 5) {
+            /* End of archive */
+            break;
+        }
+
         if (head_type == 2) {
+            /* File header */
             uint64_t file_flags = 0;
             uint64_t unp_size = 0;
-            uint64_t file_attr = 0;
+            uint64_t attr = 0;
+            if (!read_vint(archive->file, &file_flags, NULL) ||
+                !read_vint(archive->file, &unp_size, NULL) ||
+                !read_vint(archive->file, &attr, NULL)) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
+            }
+
+            if ((file_flags & 0x0002u) != 0) {
+                uint8_t mtime[4];
+                if (!read_exact(archive->file, mtime, sizeof(mtime))) {
+                    return NATSU_UNRAR_ERROR_CORRUPT;
+                }
+            }
+            if ((file_flags & 0x0004u) != 0) {
+                uint8_t data_crc[4];
+                if (!read_exact(archive->file, data_crc, sizeof(data_crc))) {
+                    return NATSU_UNRAR_ERROR_CORRUPT;
+                }
+            }
+
             uint64_t comp_info = 0;
             uint64_t host_os = 0;
             uint64_t name_len = 0;
-
-            if (!read_vint(hdr, (size_t)head_size, &cursor, &file_flags) ||
-                !read_vint(hdr, (size_t)head_size, &cursor, &unp_size) ||
-                !read_vint(hdr, (size_t)head_size, &cursor, &file_attr)) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
+            if (!read_vint(archive->file, &comp_info, NULL) ||
+                !read_vint(archive->file, &host_os, NULL) ||
+                !read_vint(archive->file, &name_len, NULL)) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
             }
 
-            if ((file_flags & 0x0002) != 0) {
-                if (cursor + 4 > head_size) {
-                    free(hdr);
-                    return NATSU_UNRAR_ERROR_FORMAT;
-                }
-                cursor += 4; /* mtime */
-            }
-            if ((file_flags & 0x0004) != 0) {
-                if (cursor + 4 > head_size) {
-                    free(hdr);
-                    return NATSU_UNRAR_ERROR_FORMAT;
-                }
-                cursor += 4; /* crc32 */
-            }
-
-            if (!read_vint(hdr, (size_t)head_size, &cursor, &comp_info) ||
-                !read_vint(hdr, (size_t)head_size, &cursor, &host_os) ||
-                !read_vint(hdr, (size_t)head_size, &cursor, &name_len)) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
-            }
-
-            if (cursor + name_len > head_size) {
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
+            uint64_t cur_pos = tell_abs(archive->file);
+            if (cur_pos + name_len > header_end) {
+                return NATSU_UNRAR_ERROR_CORRUPT;
             }
 
             char *name = (char *)malloc((size_t)name_len + 1);
             if (!name) {
-                free(hdr);
                 return NATSU_UNRAR_ERROR_OOM;
             }
-            memcpy(name, hdr + cursor, (size_t)name_len);
+            if (!read_exact(archive->file, (uint8_t *)name, (size_t)name_len)) {
+                free(name);
+                return NATSU_UNRAR_ERROR_CORRUPT;
+            }
             name[name_len] = '\0';
-            for (size_t i = 0; i < (size_t)name_len; ++i) {
+
+            for (size_t i = 0; i < (size_t)name_len; i++) {
                 if (name[i] == '\\') name[i] = '/';
             }
 
-            uint8_t method = (uint8_t)((comp_info >> 7) & 0x07);
+            uint64_t method = (comp_info >> 7) & 0x07u;
+            bool is_dir = (file_flags & 0x0001u) != 0;
+            if (header_end + data_size > file_size) {
+                free(name);
+                return NATSU_UNRAR_ERROR_CORRUPT;
+            }
 
             NatsuUnrarEntry entry;
-            memset(&entry, 0, sizeof(entry));
             entry.name = name;
-            entry.is_directory = ((file_flags & 0x0001) != 0);
+            entry.data_offset = header_end;
             entry.packed_size = data_size;
             entry.unpacked_size = unp_size;
-            entry.data_offset = data_offset;
-            entry.compression_method = method;
+            entry.is_directory = is_dir;
             entry.is_stored = (method == 0);
-            entry.is_rar5 = true;
 
-            if (data_offset + data_size > archive->file_size) {
+            if (!append_entry(archive, entry)) {
                 free(name);
-                free(hdr);
-                return NATSU_UNRAR_ERROR_FORMAT;
-            }
-
-            NatsuUnrarStatus st = append_entry(archive, &entry);
-            if (st != NATSU_UNRAR_OK) {
-                free(name);
-                free(hdr);
-                return st;
+                return NATSU_UNRAR_ERROR_OOM;
             }
         }
 
-        free(hdr);
-        uint64_t next_pos = data_offset + data_size;
-        if (next_pos <= pos) {
-            return NATSU_UNRAR_ERROR_FORMAT;
+        uint64_t next_offset = header_end + data_size;
+        if (next_offset <= offset || next_offset > file_size) {
+            break;
         }
-        pos = next_pos;
+        offset = next_offset;
     }
 
-    return NATSU_UNRAR_OK;
+    return NATSU_UNRAR_SUCCESS;
 }
 
-/* ─── Dynamic libunrar.dylib bridge for compressed RAR entries ────────────── */
-
-/* Standard UnRAR C ABI constants & structs */
-#define NATSU_RAR_OM_EXTRACT 1
-#define NATSU_RAR_SKIP 0
-#define NATSU_RAR_TEST 1
-#define NATSU_UCM_PROCESSDATA 1
-
-typedef int (*NatsuUnrarCallback)(unsigned int msg, intptr_t user_data, intptr_t p1, intptr_t p2);
-
+/* Optional dynamic libunrar.dylib fallback for LZ-compressed RAR4/RAR5 entries */
 typedef struct {
     char *ArcName;
     wchar_t *ArcNameW;
@@ -402,10 +371,10 @@ typedef struct {
     unsigned int CmtSize;
     unsigned int CmtState;
     unsigned int Flags;
-    NatsuUnrarCallback Callback;
-    intptr_t UserData;
+    int (*Callback)(unsigned int msg, long user_data, long p1, long p2);
+    long UserData;
     unsigned int Reserved[28];
-} NatsuRarOpenArchiveDataEx;
+} NatsuDynamicRarOpenDataEx;
 
 typedef struct {
     char ArcName[1024];
@@ -441,90 +410,90 @@ typedef struct {
     unsigned int AtimeLow;
     unsigned int AtimeHigh;
     unsigned int Reserved[988];
-} NatsuRarHeaderDataEx;
-
-typedef void *(*RAROpenArchiveExFn)(NatsuRarOpenArchiveDataEx *);
-typedef int (*RARReadHeaderExFn)(void *, NatsuRarHeaderDataEx *);
-typedef int (*RARProcessFileFn)(void *, int, char *, char *);
-typedef int (*RARCloseArchiveFn)(void *);
+} NatsuDynamicRarHeaderDataEx;
 
 typedef struct {
-    uint8_t *data;
+    uint8_t *buffer;
     size_t length;
     size_t capacity;
     bool oom;
-} NatsuStreamBuffer;
+} NatsuDynamicCollectState;
 
-static int stream_data_callback(unsigned int msg, intptr_t user_data, intptr_t p1, intptr_t p2) {
-    if (msg != NATSU_UCM_PROCESSDATA) {
+static int dynamic_unrar_callback(unsigned int msg, long user_data, long p1, long p2) {
+    /* UCM_PROCESSDATA == 1 */
+    if (msg != 1) {
         return 1;
     }
-    NatsuStreamBuffer *buf = (NatsuStreamBuffer *)user_data;
+    NatsuDynamicCollectState *state = (NatsuDynamicCollectState *)user_data;
     const uint8_t *chunk = (const uint8_t *)p1;
     size_t chunk_len = (size_t)p2;
-    if (!buf || !chunk || chunk_len == 0) {
+    if (!state || !chunk || chunk_len == 0) {
         return 1;
     }
-    if (buf->length + chunk_len > buf->capacity) {
-        size_t new_cap = buf->capacity == 0 ? 65536 : buf->capacity * 2;
-        while (new_cap < buf->length + chunk_len) {
-            new_cap *= 2;
+    if (state->length + chunk_len > state->capacity) {
+        size_t next_cap = state->capacity == 0 ? 4096 : state->capacity * 2;
+        while (next_cap < state->length + chunk_len) {
+            next_cap *= 2;
         }
-        uint8_t *grown = (uint8_t *)realloc(buf->data, new_cap);
+        uint8_t *grown = (uint8_t *)realloc(state->buffer, next_cap);
         if (!grown) {
-            buf->oom = true;
+            state->oom = true;
             return -1;
         }
-        buf->data = grown;
-        buf->capacity = new_cap;
+        state->buffer = grown;
+        state->capacity = next_cap;
     }
-    memcpy(buf->data + buf->length, chunk, chunk_len);
-    buf->length += chunk_len;
+    memcpy(state->buffer + state->length, chunk, chunk_len);
+    state->length += chunk_len;
     return 1;
 }
 
-static NatsuUnrarStatus extract_compressed_via_libunrar(
+static NatsuUnrarStatus extract_via_dynamic_libunrar(
     const char *file_path,
     const char *target_name,
     uint8_t **out_data,
     size_t *out_length
 ) {
-    static const char *const candidate_libs[] = {
+    static const char *const kLibPaths[] = {
         "libunrar.dylib",
         "/opt/homebrew/lib/libunrar.dylib",
         "/usr/local/lib/libunrar.dylib",
-        "libunrar.so",
-        NULL
+        "libunrar.so"
     };
 
     void *handle = NULL;
-    for (size_t i = 0; candidate_libs[i] != NULL; ++i) {
-        handle = dlopen(candidate_libs[i], RTLD_LAZY);
+    for (size_t i = 0; i < sizeof(kLibPaths) / sizeof(kLibPaths[0]); i++) {
+        handle = dlopen(kLibPaths[i], RTLD_LAZY);
         if (handle) break;
     }
     if (!handle) {
         return NATSU_UNRAR_ERROR_UNSUPPORTED_COMPRESSION;
     }
 
-    RAROpenArchiveExFn open_fn = (RAROpenArchiveExFn)dlsym(handle, "RAROpenArchiveEx");
-    RARReadHeaderExFn read_fn = (RARReadHeaderExFn)dlsym(handle, "RARReadHeaderEx");
-    RARProcessFileFn proc_fn = (RARProcessFileFn)dlsym(handle, "RARProcessFile");
-    RARCloseArchiveFn close_fn = (RARCloseArchiveFn)dlsym(handle, "RARCloseArchive");
+    typedef void *(*OpenFn)(NatsuDynamicRarOpenDataEx *);
+    typedef int (*ReadHeaderFn)(void *, NatsuDynamicRarHeaderDataEx *);
+    typedef int (*ProcessFn)(void *, int, char *, char *);
+    typedef int (*CloseFn)(void *);
+
+    OpenFn open_fn = (OpenFn)dlsym(handle, "RAROpenArchiveEx");
+    ReadHeaderFn read_fn = (ReadHeaderFn)dlsym(handle, "RARReadHeaderEx");
+    ProcessFn proc_fn = (ProcessFn)dlsym(handle, "RARProcessFile");
+    CloseFn close_fn = (CloseFn)dlsym(handle, "RARCloseArchive");
 
     if (!open_fn || !read_fn || !proc_fn || !close_fn) {
         dlclose(handle);
         return NATSU_UNRAR_ERROR_UNSUPPORTED_COMPRESSION;
     }
 
-    NatsuStreamBuffer stream_buf;
-    memset(&stream_buf, 0, sizeof(stream_buf));
+    NatsuDynamicCollectState state;
+    memset(&state, 0, sizeof(state));
 
-    NatsuRarOpenArchiveDataEx open_data;
+    NatsuDynamicRarOpenDataEx open_data;
     memset(&open_data, 0, sizeof(open_data));
     open_data.ArcName = (char *)file_path;
-    open_data.OpenMode = NATSU_RAR_OM_EXTRACT;
-    open_data.Callback = stream_data_callback;
-    open_data.UserData = (intptr_t)&stream_buf;
+    open_data.OpenMode = 1; /* RAR_OM_EXTRACT */
+    open_data.Callback = dynamic_unrar_callback;
+    open_data.UserData = (long)&state;
 
     void *rar = open_fn(&open_data);
     if (!rar || open_data.OpenResult != 0) {
@@ -532,57 +501,51 @@ static NatsuUnrarStatus extract_compressed_via_libunrar(
         return NATSU_UNRAR_ERROR_IO;
     }
 
-    NatsuRarHeaderDataEx *header = (NatsuRarHeaderDataEx *)calloc(1, sizeof(NatsuRarHeaderDataEx));
-    if (!header) {
+    NatsuDynamicRarHeaderDataEx *hdr = (NatsuDynamicRarHeaderDataEx *)calloc(1, sizeof(*hdr));
+    if (!hdr) {
         close_fn(rar);
         dlclose(handle);
         return NATSU_UNRAR_ERROR_OOM;
     }
 
     bool found = false;
-    while (read_fn(rar, header) == 0) {
-        /* Normalize path separators for matching */
-        char normalized[1024];
-        size_t n = strlen(header->FileName);
-        if (n >= sizeof(normalized)) n = sizeof(normalized) - 1;
-        for (size_t i = 0; i < n; ++i) {
-            normalized[i] = (header->FileName[i] == '\\') ? '/' : header->FileName[i];
+    while (read_fn(rar, hdr) == 0) {
+        /* Normalize backslashes for comparison */
+        for (size_t i = 0; hdr->FileName[i] != '\0'; i++) {
+            if (hdr->FileName[i] == '\\') hdr->FileName[i] = '/';
         }
-        normalized[n] = '\0';
-
-        if (strcmp(normalized, target_name) == 0) {
-            if (proc_fn(rar, NATSU_RAR_TEST, NULL, NULL) == 0 && !stream_buf.oom) {
-                found = true;
-            }
+        if (strcmp(hdr->FileName, target_name) == 0) {
+            /* RAR_TEST == 1 triggers UCM_PROCESSDATA callback without writing to disk */
+            int rc = proc_fn(rar, 1, NULL, NULL);
+            found = (rc == 0 && !state.oom);
             break;
         } else {
-            if (proc_fn(rar, NATSU_RAR_SKIP, NULL, NULL) != 0) {
+            /* RAR_SKIP == 0 */
+            if (proc_fn(rar, 0, NULL, NULL) != 0) {
                 break;
             }
         }
     }
 
-    free(header);
+    free(hdr);
     close_fn(rar);
     dlclose(handle);
 
-    if (stream_buf.oom) {
-        free(stream_buf.data);
+    if (state.oom) {
+        free(state.buffer);
         return NATSU_UNRAR_ERROR_OOM;
     }
     if (!found) {
-        free(stream_buf.data);
-        return NATSU_UNRAR_ERROR_IO;
+        free(state.buffer);
+        return NATSU_UNRAR_ERROR_UNSUPPORTED_COMPRESSION;
     }
 
-    *out_data = stream_buf.data;
-    *out_length = stream_buf.length;
-    return NATSU_UNRAR_OK;
+    *out_data = state.buffer;
+    *out_length = state.length;
+    return NATSU_UNRAR_SUCCESS;
 }
 
-/* ─── Public C API ────────────────────────────────────────────────────────── */
-
-NatsuUnrarStatus natsu_unrar_open(
+NatsuUnrarStatus natsu_unrar_open_file(
     const char *file_path,
     NatsuUnrarArchive **out_archive
 ) {
@@ -591,65 +554,80 @@ NatsuUnrarStatus natsu_unrar_open(
     }
     *out_archive = NULL;
 
-    int fd = open(file_path, O_RDONLY);
-    if (fd < 0) {
+    FILE *fp = fopen(file_path, "rb");
+    if (!fp) {
         return NATSU_UNRAR_ERROR_IO;
     }
 
-    struct stat st;
-    if (fstat(fd, &st) != 0 || st.st_size < 7) {
-        close(fd);
-        return NATSU_UNRAR_ERROR_FORMAT;
+    if (fseeko(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return NATSU_UNRAR_ERROR_IO;
+    }
+    uint64_t file_size = tell_abs(fp);
+    if (!seek_abs(fp, 0)) {
+        fclose(fp);
+        return NATSU_UNRAR_ERROR_IO;
     }
 
     uint8_t sig[8];
-    memset(sig, 0, sizeof(sig));
-    size_t sig_read = (st.st_size >= 8) ? 8 : 7;
-    if (!pread_exact(fd, sig, sig_read, 0)) {
-        close(fd);
-        return NATSU_UNRAR_ERROR_IO;
+    if (file_size < 7 || !read_exact(fp, sig, file_size >= 8 ? 8 : 7)) {
+        fclose(fp);
+        return NATSU_UNRAR_ERROR_CORRUPT;
     }
 
-    static const uint8_t rar4_sig[7] = { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 };
-    static const uint8_t rar5_sig[8] = { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00 };
+    static const uint8_t kRar4Sig[7] = { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 };
+    static const uint8_t kRar5Sig[8] = { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00 };
 
-    bool is_rar5 = false;
-    if (sig_read == 8 && memcmp(sig, rar5_sig, 8) == 0) {
-        is_rar5 = true;
-    } else if (memcmp(sig, rar4_sig, 7) == 0) {
-        is_rar5 = false;
+    NatsuUnrarFormat format = NATSU_UNRAR_FORMAT_UNKNOWN;
+    if (file_size >= 8 && memcmp(sig, kRar5Sig, sizeof(kRar5Sig)) == 0) {
+        format = NATSU_UNRAR_FORMAT_RAR5;
+    } else if (memcmp(sig, kRar4Sig, sizeof(kRar4Sig)) == 0) {
+        format = NATSU_UNRAR_FORMAT_RAR4;
     } else {
-        close(fd);
-        return NATSU_UNRAR_ERROR_FORMAT;
+        fclose(fp);
+        return NATSU_UNRAR_ERROR_CORRUPT;
     }
 
     NatsuUnrarArchive *archive = (NatsuUnrarArchive *)calloc(1, sizeof(NatsuUnrarArchive));
     if (!archive) {
-        close(fd);
+        fclose(fp);
         return NATSU_UNRAR_ERROR_OOM;
     }
 
-    archive->fd = fd;
-    archive->file_size = (uint64_t)st.st_size;
-    archive->is_rar5 = is_rar5;
-    archive->file_path = strdup(file_path);
+    size_t path_len = strlen(file_path);
+    archive->file_path = (char *)malloc(path_len + 1);
     if (!archive->file_path) {
-        natsu_unrar_close(archive);
+        free(archive);
+        fclose(fp);
         return NATSU_UNRAR_ERROR_OOM;
     }
+    memcpy(archive->file_path, file_path, path_len + 1);
+    archive->file = fp;
+    archive->format = format;
+    pthread_mutex_init(&archive->lock, NULL);
+    increment_handle_count();
 
-    NatsuUnrarStatus status = is_rar5 ? index_rar5(archive) : index_rar4(archive);
-    if (status != NATSU_UNRAR_OK) {
+    NatsuUnrarStatus status = (format == NATSU_UNRAR_FORMAT_RAR5)
+        ? parse_rar5(archive, file_size)
+        : parse_rar4(archive, file_size);
+
+    if (status != NATSU_UNRAR_SUCCESS) {
         natsu_unrar_close(archive);
         return status;
     }
 
     *out_archive = archive;
-    return NATSU_UNRAR_OK;
+    return NATSU_UNRAR_SUCCESS;
+}
+
+NatsuUnrarFormat natsu_unrar_get_format(const NatsuUnrarArchive *archive) {
+    if (!archive) return NATSU_UNRAR_FORMAT_UNKNOWN;
+    return archive->format;
 }
 
 size_t natsu_unrar_entry_count(const NatsuUnrarArchive *archive) {
-    return archive ? archive->entry_count : 0;
+    if (!archive) return 0;
+    return archive->entry_count;
 }
 
 NatsuUnrarStatus natsu_unrar_entry_info(
@@ -660,23 +638,16 @@ NatsuUnrarStatus natsu_unrar_entry_info(
     if (!archive || !out_info) {
         return NATSU_UNRAR_ERROR_INVALID_ARGS;
     }
-    if (archive->fd < 0) {
-        return NATSU_UNRAR_ERROR_CLOSED;
-    }
     if (index >= archive->entry_count) {
         return NATSU_UNRAR_ERROR_OUT_OF_RANGE;
     }
-
     const NatsuUnrarEntry *e = &archive->entries[index];
     out_info->name = e->name;
-    out_info->is_directory = e->is_directory;
-    out_info->packed_size = e->packed_size;
     out_info->unpacked_size = e->unpacked_size;
-    out_info->data_offset = e->data_offset;
-    out_info->compression_method = e->compression_method;
+    out_info->packed_size = e->packed_size;
+    out_info->is_directory = e->is_directory;
     out_info->is_stored = e->is_stored;
-    out_info->is_rar5 = e->is_rar5;
-    return NATSU_UNRAR_OK;
+    return NATSU_UNRAR_SUCCESS;
 }
 
 NatsuUnrarStatus natsu_unrar_extract_entry(
@@ -691,58 +662,81 @@ NatsuUnrarStatus natsu_unrar_extract_entry(
     *out_data = NULL;
     *out_length = 0;
 
-    if (archive->fd < 0) {
+    pthread_mutex_lock(&archive->lock);
+    if (!archive->file) {
+        pthread_mutex_unlock(&archive->lock);
         return NATSU_UNRAR_ERROR_CLOSED;
     }
     if (index >= archive->entry_count) {
+        pthread_mutex_unlock(&archive->lock);
         return NATSU_UNRAR_ERROR_OUT_OF_RANGE;
     }
 
     const NatsuUnrarEntry *e = &archive->entries[index];
     if (e->is_directory) {
+        pthread_mutex_unlock(&archive->lock);
         return NATSU_UNRAR_ERROR_INVALID_ARGS;
     }
 
     if (e->is_stored) {
-        size_t size = (size_t)e->packed_size;
-        uint8_t *buf = (uint8_t *)malloc(size > 0 ? size : 1);
+        size_t len = (size_t)e->packed_size;
+        uint8_t *buf = (uint8_t *)malloc(len > 0 ? len : 1);
         if (!buf) {
+            pthread_mutex_unlock(&archive->lock);
             return NATSU_UNRAR_ERROR_OOM;
         }
-        if (size > 0 && !pread_exact(archive->fd, buf, size, e->data_offset)) {
+        if (!seek_abs(archive->file, e->data_offset) || !read_exact(archive->file, buf, len)) {
             free(buf);
+            pthread_mutex_unlock(&archive->lock);
             return NATSU_UNRAR_ERROR_IO;
         }
         *out_data = buf;
-        *out_length = size;
-        return NATSU_UNRAR_OK;
+        *out_length = len;
+        pthread_mutex_unlock(&archive->lock);
+        return NATSU_UNRAR_SUCCESS;
     }
 
-    return extract_compressed_via_libunrar(archive->file_path, e->name, out_data, out_length);
-}
+    char *path_copy = archive->file_path ? strdup(archive->file_path) : NULL;
+    char *name_copy = e->name ? strdup(e->name) : NULL;
+    pthread_mutex_unlock(&archive->lock);
 
-void natsu_unrar_free_buffer(uint8_t *buffer) {
-    free(buffer);
+    if (!path_copy || !name_copy) {
+        free(path_copy);
+        free(name_copy);
+        return NATSU_UNRAR_ERROR_OOM;
+    }
+
+    NatsuUnrarStatus status = extract_via_dynamic_libunrar(
+        path_copy,
+        name_copy,
+        out_data,
+        out_length
+    );
+    free(path_copy);
+    free(name_copy);
+    return status;
 }
 
 void natsu_unrar_close(NatsuUnrarArchive *archive) {
     if (!archive) return;
-    if (archive->fd >= 0) {
-        close(archive->fd);
-        archive->fd = -1;
+
+    pthread_mutex_lock(&archive->lock);
+    if (archive->file) {
+        fclose(archive->file);
+        archive->file = NULL;
+        decrement_handle_count();
     }
-    free(archive->file_path);
-    archive->file_path = NULL;
-    for (size_t i = 0; i < archive->entry_count; ++i) {
+    pthread_mutex_unlock(&archive->lock);
+
+    for (size_t i = 0; i < archive->entry_count; i++) {
         free(archive->entries[i].name);
     }
     free(archive->entries);
-    archive->entries = NULL;
-    archive->entry_count = 0;
-    archive->entry_capacity = 0;
+    free(archive->file_path);
+    pthread_mutex_destroy(&archive->lock);
     free(archive);
 }
 
-int natsu_unrar_file_descriptor(const NatsuUnrarArchive *archive) {
-    return archive ? archive->fd : -1;
+void natsu_unrar_free_buffer(uint8_t *buffer) {
+    free(buffer);
 }

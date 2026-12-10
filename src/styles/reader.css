@@ -5,29 +5,67 @@
   position: relative;
   overflow: hidden;
   background: var(--reader-bg);
+  color: var(--reader-ink);
+  --scrim-fill: rgba(242, 247, 250, 0.92);
+  --scrim-opaque: #f2f7fa;
+  --scrim-blur: blur(24px) saturate(165%);
+  --scrim-popover-fill: rgba(255, 255, 255, 0.96);
+  --scrim-popover-opaque: #ffffff;
+  --scrim-hairline: rgba(19, 38, 48, 0.16);
+  --scrim-popover-border: rgba(19, 38, 48, 0.20);
+  --scrim-high-contrast-border: #1d3a4a;
+  --scrim-ink: #132630;
+  --scrim-muted: #3d525e;
+  --scrim-accent: #0b5d80;
+  --scrim-accent-fill: #1b7ea8;
+  --scrim-track-bg: rgba(19, 38, 48, 0.20);
+  --scrim-handle-bg: #ffffff;
+  --scrim-handle-border: #0b5d80;
+}
+
+:root[data-theme-mode="dark"] .reader-shell:not([data-color-preset]) {
+  --scrim-fill: rgba(23, 27, 36, 0.90);
+  --scrim-opaque: #171b24;
+  --scrim-blur: blur(24px) saturate(180%);
+  --scrim-popover-fill: rgba(23, 27, 36, 0.95);
+  --scrim-popover-opaque: #171b24;
+  --scrim-hairline: rgba(255, 255, 255, 0.14);
+  --scrim-popover-border: rgba(255, 255, 255, 0.18);
+  --scrim-high-contrast-border: #cbd5e1;
+  --scrim-ink: #e8eaed;
+  --scrim-muted: #bdc4d1;
+  --scrim-accent: #9ac2ff;
+  --scrim-accent-fill: #4c8df6;
+  --scrim-track-bg: rgba(255, 255, 255, 0.22);
+  --scrim-handle-bg: #e8eaed;
+  --scrim-handle-border: #4c8df6;
 }
 
 .reader-toolbar {
+  display: flex;
+  align-items: center;
   gap: 10px;
   min-width: 0;
   position: absolute;
-  top: 12px;
-  left: 18px;
-  right: 18px;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
   z-index: var(--z-chrome);
-  padding: 10px 18px;
-  border: 1px solid var(--glass-line);
-  border-radius: 28px;
-  background-color: var(--glass-tier-toolbar-bg);
-  background-image: var(--glass-tier-toolbar-wash);
-  backdrop-filter: var(--glass-tier-toolbar-blur);
-  box-shadow: var(--glass-specular-rim), 0 18px 42px rgb(0 0 0 / 24%);
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--scrim-hairline);
+  border-radius: 0;
+  background: var(--scrim-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  color: var(--scrim-ink);
+  box-shadow: none;
   transform: translateY(0);
   opacity: 1;
   transition:
-    transform 420ms var(--ease-shutter),
-    opacity 260ms var(--ease-soft),
-    box-shadow 420ms var(--ease-soft);
+    transform 320ms var(--ease-shutter),
+    opacity 220ms var(--ease-soft);
   -webkit-app-region: drag;
   will-change: transform, opacity;
 }
@@ -53,7 +91,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 40px;
+  height: 36px;
+  min-height: 36px;
   padding: 0 12px;
   border-radius: 999px;
   font-size: 13px;
@@ -62,23 +101,25 @@
 }
 
 .toolbar-overflow-btn.active {
-  background: color-mix(in oklab, var(--reader-accent) 16%, var(--md-sys-color-surface));
-  color: var(--reader-accent);
+  background: color-mix(in oklab, var(--scrim-accent) 18%, transparent);
+  color: var(--scrim-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--scrim-accent) 32%, transparent);
 }
 
 .toolbar-overflow-menu {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 8px);
   right: 0;
   z-index: var(--z-popover);
   min-width: 176px;
   padding: 6px;
-  border-radius: 16px;
-  border: 1px solid var(--glass-line);
-  background-color: var(--glass-tier-sheet-bg);
-  background-image: var(--glass-tier-sheet-wash);
-  backdrop-filter: var(--glass-tier-sheet-blur);
-  box-shadow: var(--glass-specular-rim), 0 16px 40px rgb(0 0 0 / 22%);
+  border-radius: 14px;
+  border: 1px solid var(--scrim-popover-border);
+  background: var(--scrim-popover-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  color: var(--scrim-ink);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -94,7 +135,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--md-sys-color-on-surface, var(--reader-ink));
+  color: var(--scrim-ink);
   font-size: 13px;
   font-weight: 600;
   text-align: left;
@@ -105,12 +146,12 @@
 
 .toolbar-overflow-item:hover:not(:disabled),
 .toolbar-overflow-item:focus-visible:not(:disabled) {
-  background: color-mix(in oklab, var(--reader-accent) 12%, transparent);
+  background: color-mix(in oklab, var(--scrim-ink) 10%, transparent);
 }
 
 .toolbar-overflow-item.active {
-  color: var(--reader-accent);
-  background: color-mix(in oklab, var(--reader-accent) 12%, transparent);
+  color: var(--scrim-accent);
+  background: color-mix(in oklab, var(--scrim-accent) 16%, transparent);
 }
 
 .toolbar-overflow-item:disabled {
@@ -127,24 +168,60 @@
 .toolbar-overflow-divider {
   height: 1px;
   margin: 4px 6px;
-  background: color-mix(in oklab, var(--md-sys-color-outline-variant) 70%, transparent);
+  background: var(--scrim-hairline);
 }
 
 .reader-shell.controls-hidden .reader-toolbar {
   pointer-events: none;
   opacity: 0;
-  transform: translateY(calc(-100% - 28px));
-  box-shadow: none;
+  transform: translateY(-100%);
 }
 
 .reader-toolbar button {
   -webkit-app-region: no-drag;
 }
 
+.reader-toolbar .icon-button,
+.reader-toolbar .soft-button {
+  color: var(--scrim-muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.reader-toolbar .icon-button:hover,
+.reader-toolbar .soft-button:hover {
+  color: var(--scrim-ink);
+  background: color-mix(in oklab, var(--scrim-ink) 10%, transparent);
+}
+
 .reader-toolbar .icon-button.active {
-  background: color-mix(in oklab, var(--reader-accent) 18%, var(--md-sys-color-surface));
-  color: var(--reader-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--reader-accent) 22%, transparent);
+  background: color-mix(in oklab, var(--scrim-accent) 18%, transparent);
+  color: var(--scrim-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--scrim-accent) 32%, transparent);
+}
+
+.reader-toolbar .format-chip {
+  background: color-mix(in oklab, var(--scrim-ink) 10%, transparent);
+  color: var(--scrim-muted);
+  border: 1px solid var(--scrim-hairline);
+}
+
+.reader-toolbar .reader-progress {
+  width: auto;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 10px;
+  background: color-mix(in oklab, var(--scrim-ink) 8%, transparent);
+  color: var(--scrim-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.reader-toolbar .reader-chapter-pos,
+.reader-toolbar .reader-chapter-eta,
+.reader-toolbar .reader-session-time {
+  color: var(--scrim-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .reader-focus-icon {
@@ -459,7 +536,7 @@
 .reader-bottom-stack {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  bottom: 60px;
   transform: translateX(-50%);
   z-index: var(--z-floating);
   display: flex;
@@ -468,6 +545,12 @@
   gap: 8px;
   width: min(560px, calc(100% - 32px));
   pointer-events: none;
+  transition: bottom 320ms var(--ease-shutter);
+}
+
+.reader-shell.controls-hidden .reader-bottom-stack,
+.reader-shell.immersive .reader-bottom-stack {
+  bottom: 16px;
 }
 
 .reader-bottom-stack > * {
@@ -1451,27 +1534,30 @@
   .comic-page-loading { animation: none; }
 }
 
-/* Transient "12 / 240" page indicator for paged readers. */
+/* Transient "12 / 240" page indicator for paged readers when chrome is hidden. */
 .page-hud {
   position: absolute;
-  bottom: 84px;
+  bottom: 64px;
   left: 50%;
   transform: translate(-50%, 8px);
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  padding: 7px 16px;
+  padding: 6px 14px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--md-sys-color-inverse-surface, #2c2c2c) 88%, transparent);
-  color: var(--md-sys-color-inverse-on-surface, #f3f3f3);
+  border: 1px solid var(--scrim-popover-border);
+  background: var(--scrim-popover-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  color: var(--scrim-ink);
   font-variant-numeric: tabular-nums;
-  font-size: 15px;
+  font-size: 14px;
   letter-spacing: 0.02em;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
   pointer-events: none;
   opacity: 0;
   z-index: var(--z-reader-controls);
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transition: opacity 0.24s ease, transform 0.24s ease;
 }
 
 .page-hud.visible {
@@ -1479,14 +1565,19 @@
   transform: translate(-50%, 0);
 }
 
+/* Avoid duplicating the page counter while the unified bottom scrim rail is shown. */
+.reader-shell.controls-visible .page-hud {
+  opacity: 0;
+}
+
 .page-hud-current {
   font-weight: 700;
-  font-size: 17px;
+  font-size: 15px;
 }
 
 .page-hud-sep,
 .page-hud-total {
-  opacity: 0.7;
+  color: var(--scrim-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1568,40 +1659,102 @@
   scroll-snap-stop: always;
 }
 
-/* D1: comic page seek bar with lazy thumbnail preview. Tied to the reader's
-   existing chrome reveal — visible only while controls are shown. */
+/* Unified full-width bottom scrim rail combining seek track, hover thumbnail
+   preview, brightness indicator, and tabular page counter. */
 .comic-scrubber {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+  height: 48px;
   display: flex;
-  justify-content: center;
-  padding: 12px 24px 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 20px;
+  border-top: 1px solid var(--scrim-hairline);
+  background: var(--scrim-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  color: var(--scrim-ink);
   opacity: 0;
+  transform: translateY(100%);
   pointer-events: none;
-  transition: opacity 0.22s ease;
-  z-index: var(--z-reader-controls);
+  transition:
+    transform 320ms var(--ease-shutter),
+    opacity 220ms var(--ease-soft);
+  z-index: var(--z-chrome);
+  will-change: transform, opacity;
 }
 
 .reader-shell.controls-visible .comic-scrubber,
 .comic-scrubber:focus-within {
   opacity: 1;
+  transform: translateY(0);
   pointer-events: auto;
+}
+
+.reader-shell.immersive .comic-scrubber {
+  opacity: 0;
+  transform: translateY(100%);
+  pointer-events: none;
+}
+
+.reader-shell.immersive .comic-scrubber:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.reader-bottom-rail-track-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.reader-bottom-rail-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.reader-bottom-rail-brightness {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--scrim-muted);
+}
+
+.reader-bottom-rail-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--scrim-hairline);
+}
+
+.reader-bottom-rail-counter {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--scrim-ink);
 }
 
 .comic-scrubber-track {
   position: relative;
-  width: min(880px, 92%);
+  width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--md-sys-color-on-surface, #444) 22%, transparent);
+  background: var(--scrim-track-bg);
   cursor: pointer;
   touch-action: none;
 }
 
 .comic-scrubber-track:focus-visible {
-  outline: 2px solid var(--md-sys-color-primary, #35a7d8);
+  outline: 2px solid var(--scrim-accent);
   outline-offset: 6px;
 }
 
@@ -1611,7 +1764,7 @@
   top: 0;
   bottom: 0;
   border-radius: 999px;
-  background: var(--md-sys-color-primary, #35a7d8);
+  background: var(--scrim-accent-fill);
 }
 
 .comic-scrubber-handle {
@@ -1620,29 +1773,37 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--md-sys-color-primary, #35a7d8);
+  background: var(--scrim-handle-bg);
+  border: 1.5px solid var(--scrim-handle-border);
   transform: translate(-50%, -50%);
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
 .comic-scrubber-preview {
   position: absolute;
-  bottom: 22px;
+  bottom: 28px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--scrim-popover-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  border: 1px solid var(--scrim-popover-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
 
 .comic-scrubber-thumb {
-  width: 124px;
-  min-height: 80px;
-  border-radius: 10px;
+  width: 84px;
+  height: 118px;
+  border-radius: 6px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--md-sys-color-surface-variant, #cdd) 70%, transparent);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  border: 1px solid var(--scrim-hairline);
+  background: #000000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1650,13 +1811,15 @@
 
 .comic-scrubber-thumb img {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
   display: block;
+  filter: var(--reader-page-media-filter, none);
 }
 
 .comic-scrubber-thumb-pending {
-  width: 124px;
-  height: 168px;
+  width: 84px;
+  height: 118px;
   background: linear-gradient(
     100deg,
     color-mix(in srgb, var(--md-sys-color-surface-variant, #cdd) 60%, transparent) 30%,
@@ -1669,29 +1832,23 @@
 
 .comic-scrubber-pagenum {
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--md-sys-color-inverse-surface, #2c2c2c) 86%, transparent);
-  color: var(--md-sys-color-inverse-on-surface, #f3f3f3);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  color: var(--scrim-ink);
+  white-space: nowrap;
 }
 
-/* D5: night-reading filters for comic/PDF pages. White manga pages are
-   harsh in the dark; these soften or invert them without touching chrome. */
-.comic-pages.comic-night-sepia img,
-.comic-pages.comic-night-sepia canvas {
-  filter: sepia(0.4) brightness(0.88) contrast(0.96);
+/* Per-pane unified page color transform (brightness + evening warmth + comic/PDF
+   night filter) isolated strictly to page media and text canvas layers. */
+.comic-pages img,
+.comic-pages canvas,
+.pdf-pages .pdf-page-surface canvas {
+  filter: var(--reader-page-media-filter, none);
 }
 
-.comic-pages.comic-night-dim img,
-.comic-pages.comic-night-dim canvas {
-  filter: brightness(0.72) contrast(0.94);
-}
-
-/* hue-rotate keeps coloured art roughly true while flipping white↔black. */
-.comic-pages.comic-night-invert img,
-.comic-pages.comic-night-invert canvas {
-  filter: invert(1) hue-rotate(180deg) brightness(0.95);
+.text-document {
+  filter: var(--reader-page-text-filter, none);
 }
 
 .comic-pages.fit-height .comic-spread-slot.double > img,
@@ -1746,9 +1903,9 @@
   gap: 6px;
   min-width: 220px;
   padding: 16px 18px;
-  border: 1px solid color-mix(in oklab, var(--reader-sepia) 22%, transparent);
+  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 85%, transparent);
   border-radius: 18px;
-  background: color-mix(in oklab, var(--reader-paper) 86%, white 14%);
+  background: color-mix(in oklab, var(--reader-paper) 86%, var(--md-sys-color-surface-container-high) 14%);
   box-shadow: var(--shadow-tight);
   color: var(--reader-ink);
   text-align: center;
@@ -1877,10 +2034,10 @@
   justify-items: center;
   width: min(520px, 100%);
   padding: 28px;
-  border: 1px solid color-mix(in oklab, var(--reader-sepia) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 70%, transparent);
   border-radius: 28px;
   background:
-    linear-gradient(145deg, color-mix(in oklab, white 50%, transparent), transparent 62%),
+    var(--glass-highlight),
     color-mix(in oklab, var(--reader-paper) 90%, var(--reader-warm) 10%);
   box-shadow: var(--shadow-soft);
   color: var(--reader-ink);
@@ -1893,8 +2050,8 @@
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--reader-warm) 48%, white);
-  color: var(--reader-ink);
+  background: color-mix(in oklab, var(--reader-danger) 16%, var(--md-sys-color-surface-container-high));
+  color: var(--reader-danger);
   font-weight: 950;
 }
 
@@ -1973,10 +2130,10 @@
   }
 
   .reader-toolbar {
-    left: 12px;
-    right: 12px;
+    left: 0;
+    right: 0;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 0 12px;
   }
 
   .reader-progress {
@@ -1997,7 +2154,7 @@
 @media (max-width: 720px) {
   .reader-toolbar {
     gap: 6px;
-    padding: 8px 10px;
+    padding: 0 10px;
   }
 
   .reader-toolbar .format-chip {
@@ -2009,7 +2166,7 @@
   }
 
   .reader-toolbar .toolbar-overflow-btn {
-    width: 40px;
+    width: 36px;
     padding: 0;
     justify-content: center;
   }
@@ -2113,7 +2270,6 @@
 .reader-chapter-eta {
   font-size: 11px;
   color: var(--reader-muted);
-  opacity: 0.8;
   white-space: nowrap;
   margin-left: 8px;
 }
@@ -2142,60 +2298,285 @@
 
 /* ── Apple 阅读器纸色预设 ── */
 .reader-shell[data-color-preset="paper"] {
+  color-scheme: light;
   --reader-bg: #f8edd8;
   --reader-ink: #2b2116;
-  --reader-muted: #7b684f;
+  --reader-muted: #62523d;
   --reader-paper: #fff7e8;
-  --reader-accent: #8d6a2b;
+  --reader-accent: #73531c;
   --reader-warm: #d8a451;
-  --glass-bg: color-mix(in oklab, var(--reader-paper) 66%, transparent);
-  --glass-line: color-mix(in oklab, var(--reader-accent) 18%, transparent);
+  --md-sys-color-primary: #73531c;
+  --md-sys-color-on-primary: #fffdf7;
+  --md-sys-color-surface: #fff7e8;
+  --md-sys-color-surface-container-lowest: #fffbf2;
+  --md-sys-color-surface-container: #f4e6cc;
+  --md-sys-color-surface-container-high: #ede0c5;
+  --md-sys-color-surface-container-highest: #e5d5b5;
+  --md-sys-color-surface-variant: #e5d5b5;
+  --md-sys-color-outline: #8d785c;
+  --md-sys-color-outline-variant: #d9c7a8;
+  --md-sys-color-on-surface: #2b2116;
+  --md-sys-color-on-surface-variant: #69563f;
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --reader-danger: #b3261e;
+  --segmented-indicator-bg: #fffbf2;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 5px 12px rgb(43 33 22 / 10%);
+  --glass-bg: rgb(255 247 232 / 78%);
+  --glass-line: rgb(115 83 28 / 22%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 62%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 48%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(244 230 204 / 80%);
+  --glass-tier-toolbar-opaque: #f4e6cc;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 5%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(237 224 197 / 86%);
+  --glass-tier-sheet-opaque: #ede0c5;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 5%), transparent 65%);
+  --glass-tier-modal-bg: rgb(255 247 232 / 90%);
+  --glass-tier-modal-opaque: #fff7e8;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 4%), transparent 65%);
   --focus-ring-color: #6b4d18;
   --focus-ring-halo: #fff7e8;
+  --scrim-fill: rgba(244, 230, 204, 0.92);
+  --scrim-opaque: #f4e6cc;
+  --scrim-blur: blur(24px) saturate(160%);
+  --scrim-popover-fill: rgba(255, 247, 232, 0.96);
+  --scrim-popover-opaque: #fff7e8;
+  --scrim-hairline: rgba(115, 83, 28, 0.24);
+  --scrim-popover-border: rgba(115, 83, 28, 0.28);
+  --scrim-high-contrast-border: #5c4114;
+  --scrim-ink: #241b11;
+  --scrim-muted: #54422d;
+  --scrim-accent: #634614;
+  --scrim-accent-fill: #73531c;
+  --scrim-track-bg: rgba(43, 33, 22, 0.20);
+  --scrim-handle-bg: #fffbf2;
+  --scrim-handle-border: #73531c;
 }
 
 .reader-shell[data-color-preset="quiet"] {
+  color-scheme: light;
   --reader-bg: #f5f2eb;
   --reader-ink: #242423;
-  --reader-muted: #74706a;
+  --reader-muted: #595651;
   --reader-paper: #fffdf7;
-  --reader-accent: #756f66;
+  --reader-accent: #5f5951;
   --reader-warm: #c7b79e;
-  --glass-bg: color-mix(in oklab, var(--reader-paper) 64%, transparent);
-  --glass-line: color-mix(in oklab, var(--reader-accent) 14%, transparent);
+  --md-sys-color-primary: #5f5951;
+  --md-sys-color-on-primary: #fffdf7;
+  --md-sys-color-surface: #fffdf7;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container: #efeae0;
+  --md-sys-color-surface-container-high: #e8e2d6;
+  --md-sys-color-surface-container-highest: #dfd8ca;
+  --md-sys-color-surface-variant: #dfd8ca;
+  --md-sys-color-outline: #857f76;
+  --md-sys-color-outline-variant: #d6cfc2;
+  --md-sys-color-on-surface: #242423;
+  --md-sys-color-on-surface-variant: #605c56;
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --reader-danger: #b3261e;
+  --segmented-indicator-bg: #ffffff;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 5px 12px rgb(36 36 35 / 9%);
+  --glass-bg: rgb(255 253 247 / 78%);
+  --glass-line: rgb(95 89 81 / 20%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 62%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 48%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(239 234 224 / 80%);
+  --glass-tier-toolbar-opaque: #efeae0;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 4%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(232 226 214 / 86%);
+  --glass-tier-sheet-opaque: #e8e2d6;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 4%), transparent 65%);
+  --glass-tier-modal-bg: rgb(255 253 247 / 90%);
+  --glass-tier-modal-opaque: #fffdf7;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 3%), transparent 65%);
   --focus-ring-color: #46423c;
   --focus-ring-halo: #fffdf7;
+  --scrim-fill: rgba(239, 234, 224, 0.92);
+  --scrim-opaque: #efeae0;
+  --scrim-blur: blur(24px) saturate(155%);
+  --scrim-popover-fill: rgba(255, 253, 247, 0.96);
+  --scrim-popover-opaque: #fffdf7;
+  --scrim-hairline: rgba(95, 89, 81, 0.22);
+  --scrim-popover-border: rgba(95, 89, 81, 0.26);
+  --scrim-high-contrast-border: #4a453f;
+  --scrim-ink: #1f1f1e;
+  --scrim-muted: #4e4a44;
+  --scrim-accent: #4a453f;
+  --scrim-accent-fill: #5f5951;
+  --scrim-track-bg: rgba(36, 36, 35, 0.18);
+  --scrim-handle-bg: #ffffff;
+  --scrim-handle-border: #5f5951;
 }
 
 .reader-shell[data-color-preset="gray"] {
+  color-scheme: dark;
   --reader-bg: #2b2b2b;
   --reader-ink: #e5e5e5;
-  --reader-muted: #aeaeb2;
+  --reader-muted: #bcbcc0;
   --reader-paper: #323232;
-  --reader-accent: #aeaeb2;
+  --reader-accent: #c7c7cc;
   --reader-warm: #636366;
+  --md-sys-color-primary: #c7c7cc;
+  --md-sys-color-on-primary: #1c1c1e;
+  --md-sys-color-surface: #323232;
+  --md-sys-color-surface-container-lowest: #232323;
+  --md-sys-color-surface-container: #38383a;
+  --md-sys-color-surface-container-high: #404042;
+  --md-sys-color-surface-container-highest: #48484a;
+  --md-sys-color-surface-variant: #48484a;
+  --md-sys-color-outline: #8e8e93;
+  --md-sys-color-outline-variant: #545458;
+  --md-sys-color-on-surface: #e5e5e5;
+  --md-sys-color-on-surface-variant: #bcbcc0;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --reader-danger: #ffb4ab;
+  --segmented-indicator-bg: #404042;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 6px 16px rgb(0 0 0 / 32%);
+  --glass-bg: rgb(56 56 58 / 78%);
+  --glass-line: rgb(255 255 255 / 14%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 10%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 10%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(56 56 58 / 80%);
+  --glass-tier-toolbar-opaque: #38383a;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 5%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(64 64 66 / 84%);
+  --glass-tier-sheet-opaque: #404042;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 5%), transparent 65%);
+  --glass-tier-modal-bg: rgb(72 72 74 / 88%);
+  --glass-tier-modal-opaque: #48484a;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
   --focus-ring-color: #d6d6dc;
   --focus-ring-halo: #2b2b2b;
+  --scrim-fill: rgba(42, 42, 46, 0.90);
+  --scrim-opaque: #2a2a2e;
+  --scrim-blur: blur(24px) saturate(175%);
+  --scrim-popover-fill: rgba(42, 42, 46, 0.95);
+  --scrim-popover-opaque: #2a2a2e;
+  --scrim-hairline: rgba(255, 255, 255, 0.16);
+  --scrim-popover-border: rgba(255, 255, 255, 0.20);
+  --scrim-high-contrast-border: #d6d6dc;
+  --scrim-ink: #f2f2f5;
+  --scrim-muted: #c8c8d0;
+  --scrim-accent: #a8c8ff;
+  --scrim-accent-fill: #5b9bff;
+  --scrim-track-bg: rgba(255, 255, 255, 0.22);
+  --scrim-handle-bg: #f2f2f5;
+  --scrim-handle-border: #5b9bff;
 }
 
 .reader-shell[data-color-preset="night"] {
+  color-scheme: dark;
   --reader-bg: #000000;
-  --reader-ink: #d4d4d4;
-  --reader-muted: #8e8e93;
+  --reader-ink: #e0e0e0;
+  --reader-muted: #9e9ea4;
   --reader-paper: #0d0d0d;
-  --reader-accent: #8e8e93;
+  --reader-accent: #aeaeb4;
   --reader-warm: #48484a;
+  --md-sys-color-primary: #aeaeb4;
+  --md-sys-color-on-primary: #111113;
+  --md-sys-color-surface: #141416;
+  --md-sys-color-surface-container-lowest: #000000;
+  --md-sys-color-surface-container: #1a1a1d;
+  --md-sys-color-surface-container-high: #222226;
+  --md-sys-color-surface-container-highest: #2b2b30;
+  --md-sys-color-surface-variant: #2b2b30;
+  --md-sys-color-outline: #7c7c82;
+  --md-sys-color-outline-variant: #38383d;
+  --md-sys-color-on-surface: #e0e0e0;
+  --md-sys-color-on-surface-variant: #9e9ea4;
+  --md-sys-color-error: #f28b82;
+  --md-sys-color-on-error: #690005;
+  --reader-danger: #f28b82;
+  --segmented-indicator-bg: #222226;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 6px 16px rgb(0 0 0 / 38%);
+  --glass-bg: rgb(26 26 29 / 80%);
+  --glass-line: rgb(255 255 255 / 12%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 10%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 9%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(26 26 29 / 80%);
+  --glass-tier-toolbar-opaque: #1a1a1d;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(34 34 38 / 84%);
+  --glass-tier-sheet-opaque: #222226;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
+  --glass-tier-modal-bg: rgb(43 43 48 / 88%);
+  --glass-tier-modal-opaque: #2b2b30;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 3%), transparent 65%);
   --focus-ring-color: #b8b8be;
   --focus-ring-halo: #000000;
+  --scrim-fill: rgba(24, 24, 27, 0.88);
+  --scrim-opaque: #18181b;
+  --scrim-blur: blur(24px) saturate(180%);
+  --scrim-popover-fill: rgba(24, 24, 27, 0.94);
+  --scrim-popover-opaque: #18181b;
+  --scrim-hairline: rgba(255, 255, 255, 0.12);
+  --scrim-popover-border: rgba(255, 255, 255, 0.16);
+  --scrim-high-contrast-border: #d4d4dc;
+  --scrim-ink: #e5e1e4;
+  --scrim-muted: #c0c6d6;
+  --scrim-accent: #aac7ff;
+  --scrim-accent-fill: #3e90ff;
+  --scrim-track-bg: rgba(255, 255, 255, 0.22);
+  --scrim-handle-bg: #e5e1e4;
+  --scrim-handle-border: #3e90ff;
 }
 
-/* ── 亮度遮罩 ── */
-.reader-brightness-overlay {
-  position: fixed;
-  inset: 0;
-  background: #000;
-  pointer-events: none;
-  z-index: var(--z-brightness);
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .reader-shell {
+    --scrim-fill: var(--scrim-opaque);
+    --scrim-popover-fill: var(--scrim-popover-opaque);
+    --scrim-blur: none;
+    --scrim-hairline: var(--scrim-high-contrast-border);
+    --scrim-popover-border: var(--scrim-high-contrast-border);
+    --glass-tier-toolbar-bg: var(--glass-tier-toolbar-opaque);
+    --glass-tier-toolbar-blur: none;
+    --glass-tier-toolbar-wash: none;
+    --glass-tier-sheet-bg: var(--glass-tier-sheet-opaque);
+    --glass-tier-sheet-blur: none;
+    --glass-tier-sheet-wash: none;
+    --glass-tier-modal-bg: var(--glass-tier-modal-opaque);
+    --glass-tier-modal-blur: none;
+    --glass-tier-modal-wash: none;
+    --glass-bg: var(--md-sys-color-surface-container);
+    --glass-line: var(--md-sys-color-outline);
+  }
+
+  .reader-toolbar {
+    border-bottom: 1.5px solid var(--scrim-high-contrast-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .comic-scrubber,
+  .reader-bottom-rail {
+    border-top: 1.5px solid var(--scrim-high-contrast-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .comic-scrubber-preview,
+  .page-hud,
+  .keymap-hint,
+  .selection-menu,
+  .toolbar-overflow-menu,
+  .tts-bar {
+    border: 1.5px solid var(--scrim-high-contrast-border);
+    background: var(--scrim-popover-opaque);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /* ── 沉浸模式 ── */
@@ -2669,7 +3050,6 @@ dialog.modal-dialog.search-panel-overlay::backdrop {
 .reader-session-time {
   font-size: 11px;
   color: var(--reader-muted, var(--md-sys-color-on-surface-variant));
-  opacity: 0.7;
   white-space: nowrap;
 }
 
@@ -2746,15 +3126,15 @@ dialog.modal-dialog::backdrop {
 
 .dialog-text-input {
   width: 100%;
-  border: 1px solid color-mix(in oklab, var(--reader-sepia, #8a6a44) 24%, transparent);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 16px;
   padding: 11px 13px;
-  background: color-mix(in oklab, var(--reader-paper, #fff8ec) 84%, white 16%);
+  background: color-mix(in oklab, var(--md-sys-color-surface-container) 78%, var(--md-sys-color-surface));
   color: var(--reader-ink, var(--md-sys-color-on-surface));
   font: inherit;
   line-height: 1.55;
   resize: vertical;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%);
+  box-shadow: var(--glass-specular-rim);
 }
 
 .dialog-text-input.multiline {
@@ -2767,7 +3147,7 @@ dialog.modal-dialog::backdrop {
   outline-offset: var(--focus-ring-offset);
   box-shadow:
     0 0 0 var(--focus-ring-offset) var(--focus-ring-halo),
-    inset 0 1px 0 rgb(255 255 255 / 50%);
+    var(--glass-specular-rim);
 }
 
 .dialog-actions {
@@ -2778,8 +3158,8 @@ dialog.modal-dialog::backdrop {
 }
 
 .primary-button.danger {
-  background: var(--md-sys-color-error, #b00020);
-  color: #fff;
+  background: var(--reader-danger, var(--md-sys-color-error));
+  color: var(--md-sys-color-on-error);
 }
 
 /* 元数据编辑输入 */
@@ -2842,17 +3222,21 @@ dialog.modal-dialog::backdrop {
 }
 
 /* ═══ 排序下拉 ══════════════════════════════════════════════════════════════ */
+.sort-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .sort-select {
   appearance: none;
-  border: 1.5px solid var(--md-sys-color-outline-variant, #ccc);
+  border: 1.5px solid var(--md-sys-color-outline-variant);
   border-radius: 10px;
   padding: 6px 32px 6px 12px;
   font-size: 13px;
   font-family: inherit;
   font-weight: 600;
-  background: var(--md-sys-color-surface-container, #f4f4f4)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%23666' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")
-    no-repeat right 8px center;
+  background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
   height: 36px;
@@ -2866,6 +3250,13 @@ dialog.modal-dialog::backdrop {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
   box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
+}
+
+.sort-select-chevron {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+  color: var(--reader-muted);
 }
 
 /* ═══ 统计视图 ══════════════════════════════════════════════════════════════ */

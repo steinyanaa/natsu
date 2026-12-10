@@ -136,7 +136,7 @@
   height: 18px;
   margin-left: -4px;
   border-radius: 999px;
-  border: 2px solid color-mix(in oklab, var(--md-sys-color-surface) 80%, white);
+  border: 2px solid var(--md-sys-color-surface);
 }
 
 .theme-option:hover {
@@ -384,7 +384,7 @@
 }
 
 .source-test-report.fail .source-test-summary {
-  background: color-mix(in oklab, #ff8a80 16%, transparent);
+  background: color-mix(in oklab, var(--reader-danger, var(--md-sys-color-error)) 16%, transparent);
 }
 
 .source-test-summary strong {
@@ -461,8 +461,8 @@
 }
 
 .source-test-item.fail header span,
-.source-test-reason {
-  color: #ff8a80 !important;
+.source-test-item .source-test-reason {
+  color: var(--reader-danger, var(--md-sys-color-error));
 }
 
 .source-kind-list {
@@ -625,21 +625,24 @@
   width: 54px;
   height: 32px;
   flex: 0 0 auto;
-  border: 0;
+  border: 1.5px solid var(--md-sys-color-outline);
   border-radius: 999px;
   background: color-mix(in oklab, var(--reader-ink) 12%, transparent);
   cursor: pointer;
-  transition: background var(--motion-medium) var(--ease-soft);
+  transition:
+    background var(--motion-medium) var(--ease-soft),
+    border-color var(--motion-medium) var(--ease-soft);
 }
 
 .toggle-switch.checked {
+  border-color: var(--md-sys-color-primary);
   background: color-mix(in oklab, var(--reader-accent) 54%, var(--md-sys-color-surface));
 }
 
 .toggle-thumb {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 2.5px;
+  left: 2.5px;
   width: 24px;
   height: 24px;
   border-radius: 999px;

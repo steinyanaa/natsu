@@ -39,6 +39,12 @@ function sanitizeNode(node: Element): void {
   }
 }
 
+const BLOB_URL_REGEX = /blob:[^\s"'()<>`]+/gi;
+
+function extractBlobUrls(text: string): string[] {
+  return text.match(BLOB_URL_REGEX) ?? [];
+}
+
 function cleanHtml(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   sanitizeNode(doc.body);
@@ -69,39 +75,70 @@ export async function parseMobiDocument(
     parser = await initMobiFile(data);
   }
 
-  const metadata = parser.getMetadata();
-  const title = metadata.title || fallbackTitle;
-  const spine = parser.getSpine();
-  const chapters = spine.map((item, index) => {
-    const chapter = parser.loadChapter(item.id);
-    const html = chapter?.html ? cleanHtml(chapter.html) : "<p></p>";
+  try {
+    const metadata = parser.getMetadata();
+    const title = metadata.title || fallbackTitle;
+    const spine = parser.getSpine();
+    const allBlobUrls = new Set<string>();
+    const retainedBlobUrls = new Set<string>();
+
+    const chapters = spine.map((item, index) => {
+      const chapter = parser.loadChapter(item.id);
+      if (chapter?.html) {
+        for (const url of extractBlobUrls(chapter.html)) {
+          allBlobUrls.add(url);
+        }
+      }
+      if (Array.isArray(chapter?.css)) {
+        for (const cssPart of chapter.css) {
+          if (cssPart?.href) {
+            for (const url of extractBlobUrls(cssPart.href)) {
+              allBlobUrls.add(url);
+            }
+          }
+        }
+      }
+
+      const html = chapter?.html ? cleanHtml(chapter.html) : "<p></p>";
+      for (const url of extractBlobUrls(html)) {
+        retainedBlobUrls.add(url);
+      }
+
+      return {
+        id: item.id || `mobi-${index + 1}`,
+        title: `Chapter ${index + 1}`,
+        html,
+        plainText: html.replace(/<[^>]+>/g, " ")
+      };
+    });
+
+    const toc = flattenToc(parser.getToc() as Array<{ label: string; href: string; children?: unknown[] }>);
+
+    for (const url of allBlobUrls) {
+      if (!retainedBlobUrls.has(url)) {
+        URL.revokeObjectURL(url);
+      }
+    }
 
     return {
-      id: item.id || `mobi-${index + 1}`,
-      title: `Chapter ${index + 1}`,
-      html,
-      plainText: html.replace(/<[^>]+>/g, " ")
+      kind: "text",
+      title,
+      author: Array.isArray(metadata.author) ? metadata.author.join(", ") : undefined,
+      objectUrls: [...retainedBlobUrls],
+      chapters: chapters.length
+        ? chapters
+        : [
+            {
+              id: "mobi-empty",
+              title,
+              html: "<p></p>",
+              plainText: ""
+            }
+          ],
+      toc: toc.length ? toc : chapters.map((chapter) => ({ id: chapter.id, label: chapter.title }))
     };
-  });
-
-  const toc = flattenToc(parser.getToc() as Array<{ label: string; href: string; children?: unknown[] }>);
-
-  parser.destroy();
-
-  return {
-    kind: "text",
-    title,
-    author: Array.isArray(metadata.author) ? metadata.author.join(", ") : undefined,
-    chapters: chapters.length
-      ? chapters
-      : [
-          {
-            id: "mobi-empty",
-            title,
-            html: "<p></p>",
-            plainText: ""
-          }
-        ],
-    toc: toc.length ? toc : chapters.map((chapter) => ({ id: chapter.id, label: chapter.title }))
-  };
+  } catch (error) {
+    parser.destroy();
+    throw error;
+  }
 }

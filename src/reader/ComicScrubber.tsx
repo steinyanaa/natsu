@@ -1,5 +1,7 @@
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
+import { useReaderChromeContext } from "./ReaderChromeContext";
 import { comicScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
 import { clampScrubberTooltipLeft } from "./selectionMenuState";
 
@@ -16,9 +18,8 @@ export function ComicScrubber({
   rtl,
   onSeek,
   requestThumb,
-  brightness = 1,
-  brightnessLabel = "Brightness",
-  pageLabel = "Page",
+  backingBoost,
+  pageLabel,
   onFocusCapture
 }: {
   /** Total pages. */
@@ -28,12 +29,12 @@ export function ComicScrubber({
   rtl: boolean;
   onSeek: (pageIndex: number) => void;
   requestThumb?: (index: number) => string | undefined;
-  /** Normalized brightness in [0.4, 1.0]. */
-  brightness?: number;
-  brightnessLabel?: string;
+  backingBoost?: number;
   pageLabel?: string;
   onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
+  const { bottomBackingBoost } = useReaderChromeContext();
+  const effectiveBoost = backingBoost ?? bottomBackingBoost;
   const trackRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; page: number } | undefined>();
   const draggingRef = useRef(false);
@@ -101,11 +102,14 @@ export function ComicScrubber({
       : `${clampedHoverPercent}%`
     : undefined;
   const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
-  const brightnessPercent = Math.round(Math.max(0.4, Math.min(1, brightness)) * 100);
 
   return (
-    <footer className="comic-scrubber reader-bottom-rail" onFocusCapture={onFocusCapture}>
-      <div className="reader-bottom-rail-track-wrap">
+    <div className="comic-scrubber" onFocusCapture={onFocusCapture}>
+      <AdaptiveGlassCapsule
+        variant="scrubber"
+        backingBoost={effectiveBoost}
+        className="comic-scrubber-capsule"
+      >
         <div
           ref={trackRef}
           className="comic-scrubber-track"
@@ -120,32 +124,24 @@ export function ComicScrubber({
           <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} aria-hidden="true" />
           <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} aria-hidden="true" />
           {hover && (
-            <div
-              className="comic-scrubber-preview"
-              style={{ left: previewLeftStyle }}
-              aria-hidden="true"
-            >
-              {requestThumb && (
-                <div className="comic-scrubber-thumb">
-                  {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
-                </div>
-              )}
-              <span className="comic-scrubber-pagenum">
-                {pageLabel} {hover.page + 1}
-              </span>
+            <div className="comic-scrubber-preview" style={{ left: previewLeftStyle }} aria-hidden="true">
+              <AdaptiveGlassCapsule variant="popover" className="comic-scrubber-preview-card">
+                {requestThumb && (
+                  <div className="comic-scrubber-thumb">
+                    {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
+                  </div>
+                )}
+                <span className="comic-scrubber-pagenum">
+                  {pageLabel ? `${pageLabel} ${hover.page + 1}` : `${hover.page + 1} / ${pageCount}`}
+                </span>
+              </AdaptiveGlassCapsule>
             </div>
           )}
         </div>
-      </div>
-      <div className="reader-bottom-rail-status">
-        <span className="reader-bottom-rail-brightness">
-          {brightnessLabel} {brightnessPercent}%
-        </span>
-        <span className="reader-bottom-rail-divider" aria-hidden="true" />
-        <span className="reader-bottom-rail-counter">
+        <span className="comic-scrubber-count">
           {currentPage + 1} / {pageCount}
         </span>
-      </div>
-    </footer>
+      </AdaptiveGlassCapsule>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import type { ReaderProgress, TextChapter, TocItem } from "../types";
 import { readerScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
 import { clampScrubberTooltipLeft } from "./selectionMenuState";
@@ -48,8 +49,6 @@ export function ReaderScrubber({
   toc,
   onSeekChapter,
   reduceMotion,
-  brightness = 1,
-  brightnessLabel = "Brightness",
   onFocusCapture
 }: ReaderScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -213,11 +212,12 @@ export function ReaderScrubber({
   const activeChIdx = currentChIdx >= 0 ? currentChIdx : percentToChapterIndex(currentPercent, chapters.length);
   const activeChLabel = chapters[activeChIdx] ? getChapterLabel(chapters[activeChIdx], flatToc) : undefined;
   const sliderA11y = readerScrubberA11y(activeChIdx, chapters.length, currentPercent, activeChLabel);
-  const brightnessPercent = Math.round(Math.max(0.4, Math.min(1, brightness)) * 100);
+  const displayChapterNum =
+    (currentChIdx >= 0 ? currentChIdx : percentToChapterIndex(displayPercent, chapters.length)) + 1;
 
   return (
-    <footer className="reader-scrubber reader-bottom-rail" onFocusCapture={onFocusCapture}>
-      <div className="reader-bottom-rail-track-wrap">
+    <div className="reader-scrubber" onFocusCapture={onFocusCapture}>
+      <AdaptiveGlassCapsule variant="scrubber" className="reader-scrubber-capsule">
         <div
           ref={trackRef}
           className="reader-scrubber-track"
@@ -276,26 +276,21 @@ export function ReaderScrubber({
 
           {/* Tooltip — shown during drag or dot hover */}
           {activeTooltip && (
-            <div
+            <AdaptiveGlassCapsule
               ref={tooltipRef}
+              variant="popover"
               className="reader-scrubber-tooltip"
               aria-hidden="true"
               style={{ left: tooltipLeftStyle }}
             >
               {activeTooltip.label}
-            </div>
+            </AdaptiveGlassCapsule>
           )}
         </div>
-      </div>
-      <div className="reader-bottom-rail-status">
-        <span className="reader-bottom-rail-brightness">
-          {brightnessLabel} {brightnessPercent}%
+        <span className="reader-scrubber-count">
+          {displayChapterNum} / {chapters.length}
         </span>
-        <span className="reader-bottom-rail-divider" aria-hidden="true" />
-        <span className="reader-bottom-rail-counter">
-          {activeChIdx + 1} / {chapters.length}
-        </span>
-      </div>
-    </footer>
+      </AdaptiveGlassCapsule>
+    </div>
   );
 }

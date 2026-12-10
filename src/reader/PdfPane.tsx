@@ -12,6 +12,9 @@ import { useRenderQueue, type RenderQueue } from "./useRenderQueue";
 import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderState } from "./pdfRenderState";
 import { getPdfCanvasA11yProps, hasSelectablePdfText } from "./pdfTextLayer";
 import { useAdaptivePreload } from "./useAdaptivePreload";
+import { ReaderChromePortal, useReaderChromeContext } from "./ReaderChromeContext";
+import { useEdgeLuminance } from "./useEdgeLuminance";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import {
   anchorSpread,
   cumulativeOffsets,
@@ -99,6 +102,16 @@ export function PdfPane({
     sampleScrollPosition,
     resetScrollVelocity
   } = useAdaptivePreload(preferences.preloadIntensity);
+  const { reportEdgeLuminance, topBackingBoost } = useReaderChromeContext();
+  const nightFilter = preferences.comicNightFilter ?? "off";
+  const currentPageIndex = Math.max(0, Math.min(pageCount - 1, Math.round(viewport.top / estimatedPageHeight)));
+
+  useEdgeLuminance(
+    scrollerRef,
+    Boolean(pdf) && pageCount > 0,
+    reportEdgeLuminance,
+    `${currentPageIndex}:${scale}:${nightFilter}`
+  );
   const renderWindow = preloadProfile.pdfRenderWindow;
   const renderQueue = useRenderQueue(preloadProfile.pdfConcurrency);
   useEffect(() => {
@@ -423,28 +436,11 @@ export function PdfPane({
 
   return (
     <div className="paged-reader">
-      <div className="media-controls">
-        {fit === "manual" && (
-          <>
-            <button
-              className="icon-button pressable"
-              title={t("zoomOut")}
-              onClick={() => setManualScale((value) => Math.max(0.55, value - 0.1))}
-            >
-              <Minus size={18} />
-            </button>
-            <span>{Math.round(scale * 100)}%</span>
-            <button
-              className="icon-button pressable"
-              title={t("zoomIn")}
-              onClick={() => setManualScale((value) => Math.min(2.2, value + 0.1))}
-            >
-              <Plus size={18} />
-            </button>
-          </>
-        )}
-      </div>
-      <div ref={scrollerRef} className={`pdf-pages fit-${fit}`} onScroll={scheduleProgressUpdate}>
+      <div
+        ref={scrollerRef}
+        className={`pdf-pages fit-${fit}${nightFilter !== "off" ? ` comic-night-${nightFilter}` : ""}`}
+        onScroll={scheduleProgressUpdate}
+      >
         {Array.from({ length: pageCount }, (_, index) =>
           index >= visibleStart && index <= visibleEnd ? (
             <PdfPage
@@ -473,20 +469,39 @@ export function PdfPane({
           )
         )}
       </div>
-      <PageHud current={currentPage + 1} total={pageCount} />
-      <ComicScrubber
-        pageCount={pageCount}
-        currentPage={currentPage}
-        rtl={false}
-        onSeek={(pageIndex) => {
-          setCurrentPage(pageIndex);
-          restoreScrollAnchor({ pageIndex, pageOffset: 0, percent: pageCount > 1 ? pageIndex / (pageCount - 1) : 0 });
-        }}
-        brightness={preferences.brightness}
-        brightnessLabel={t("brightness")}
-        pageLabel={t("page")}
-        onFocusCapture={onRevealChrome}
-      />
+      <ReaderChromePortal>
+        {fit === "manual" && (
+          <AdaptiveGlassCapsule variant="hud" backingBoost={topBackingBoost} className="media-controls">
+            <button
+              className="icon-button pressable"
+              title={t("zoomOut")}
+              onClick={() => setManualScale((value) => Math.max(0.55, value - 0.1))}
+            >
+              <Minus size={18} />
+            </button>
+            <span>{Math.round(scale * 100)}%</span>
+            <button
+              className="icon-button pressable"
+              title={t("zoomIn")}
+              onClick={() => setManualScale((value) => Math.min(2.2, value + 0.1))}
+            >
+              <Plus size={18} />
+            </button>
+          </AdaptiveGlassCapsule>
+        )}
+        <PageHud current={currentPage + 1} total={pageCount} />
+        <ComicScrubber
+          pageCount={pageCount}
+          currentPage={currentPage}
+          rtl={false}
+          onSeek={(pageIndex) => {
+            setCurrentPage(pageIndex);
+            restoreScrollAnchor({ pageIndex, pageOffset: 0, percent: pageCount > 1 ? pageIndex / (pageCount - 1) : 0 });
+          }}
+          pageLabel={t("page")}
+          onFocusCapture={onRevealChrome}
+        />
+      </ReaderChromePortal>
     </div>
   );
 }

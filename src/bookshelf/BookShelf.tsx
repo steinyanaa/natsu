@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import { IconButton } from "../components/IconButton";
+import { classifyCoverEdgeTone, sampleElementEdgeLuminance } from "../reader/edgeLuminance";
 import type { createTranslator } from "../i18n";
 import type { BookRecord, Collection, ReaderProgress } from "../types";
 import type { ShelfView } from "./useBookShelf";
@@ -29,7 +31,15 @@ function percentLabel(progress?: ReaderProgress): string {
   return `${Math.max(0, Math.min(100, Math.round(progress.percent * 100)))}%`;
 }
 
-function BookCover({ book, coverUrl }: { book: BookRecord; coverUrl?: string }) {
+function BookCover({
+  book,
+  coverUrl,
+  onEdgeTone
+}: {
+  book: BookRecord;
+  coverUrl?: string;
+  onEdgeTone?: (bookId: string, tone: "light" | "dark") => void;
+}) {
   const hue = book.coverSeed % 360;
 
   return (
@@ -43,7 +53,16 @@ function BookCover({ book, coverUrl }: { book: BookRecord; coverUrl?: string }) 
       }
     >
       {coverUrl ? (
-        <img className="cover-art" src={coverUrl} alt="" />
+        <img
+          className="cover-art"
+          src={coverUrl}
+          alt=""
+          onLoad={(e) => {
+            if (!onEdgeTone) return;
+            const lum = sampleElementEdgeLuminance(e.currentTarget, "top-right");
+            onEdgeTone(book.id, classifyCoverEdgeTone(lum));
+          }}
+        />
       ) : (
         <>
           <span>{book.format.toUpperCase()}</span>
@@ -105,6 +124,16 @@ export const BookTile = memo(function BookTile({
   const coverButtonRef = useRef<HTMLButtonElement | null>(null);
   const bookRef = useRef(book);
   bookRef.current = book;
+  const [edgeTone, setEdgeTone] = useState<"light" | "dark" | undefined>();
+
+  const handleEdgeTone = useCallback((_bookId: string, tone: "light" | "dark") => {
+    setEdgeTone((prev) => (prev === tone ? prev : tone));
+  }, []);
+
+  // Bright white cover edges use dark glass buttons; dark cover edges adapt via app appearance
+  // with elevated backing boost so icons always maintain >= 4.5:1 contrast.
+  const actionTone = edgeTone === "light" ? "dark" : "auto";
+  const actionBoost = edgeTone === "light" ? 0.72 : 0.45;
 
   const registerTagTrigger = useCallback(
     (el: HTMLButtonElement | null) => {
@@ -142,6 +171,7 @@ export const BookTile = memo(function BookTile({
   return (
     <article
       className={`book-tile${isSelected ? " selected" : ""}${isTagMenuOpen ? " menu-open" : ""}`}
+      data-cover-edge={edgeTone}
       style={{ "--stagger": index } as React.CSSProperties}
       onClick={(e) => { if (e.ctrlKey || e.metaKey) { onSelect(book.id, true); e.preventDefault(); } }}
     >
@@ -170,7 +200,7 @@ export const BookTile = memo(function BookTile({
         }}
         title={book.title}
       >
-        <BookCover book={book} coverUrl={coverUrl} />
+        <BookCover book={book} coverUrl={coverUrl} onEdgeTone={handleEdgeTone} />
       </button>
       <div className="book-info">
         <h2>{book.title}</h2>
@@ -185,15 +215,23 @@ export const BookTile = memo(function BookTile({
           <BookOpen size={16} />
           <span>{book.progress ? t("continueReading") : t("open")}</span>
         </button>
-        <IconButton
+        <AdaptiveGlassCapsule
+          as={IconButton}
+          variant="icon-button"
+          tone={actionTone}
+          backingBoost={actionBoost}
           className="icon-button pressable"
           label={`${t("editMetadata")}: ${book.title}`}
           title={t("editMetadata")}
           onClick={() => onEdit(book)}
         >
           <Pencil size={17} />
-        </IconButton>
-        <IconButton
+        </AdaptiveGlassCapsule>
+        <AdaptiveGlassCapsule
+          as={IconButton}
+          variant="icon-button"
+          tone={actionTone}
+          backingBoost={actionBoost}
           className="icon-button pressable"
           label={`${t("refetchCover")}: ${book.title}`}
           title={t("refetchCover")}
@@ -203,7 +241,7 @@ export const BookTile = memo(function BookTile({
           {isFetchingCover
             ? <Loader2 size={17} className="spin" />
             : <ImageIcon size={17} />}
-        </IconButton>
+        </AdaptiveGlassCapsule>
         {collections.length > 0 && (
           <div
             className="tag-menu-anchor"
@@ -213,8 +251,12 @@ export const BookTile = memo(function BookTile({
               }
             }}
           >
-            <IconButton
+            <AdaptiveGlassCapsule
+              as={IconButton}
               ref={registerTagTrigger}
+              variant="icon-button"
+              tone={actionTone}
+              backingBoost={actionBoost}
               className="icon-button pressable"
               label={`${t("addToCollection")}: ${book.title}`}
               title={t("addToCollection")}
@@ -227,7 +269,7 @@ export const BookTile = memo(function BookTile({
               }}
             >
               <Tag size={17} />
-            </IconButton>
+            </AdaptiveGlassCapsule>
             {isTagMenuOpen && (
               <div
                 ref={tagMenuRef}
@@ -261,14 +303,18 @@ export const BookTile = memo(function BookTile({
             )}
           </div>
         )}
-        <IconButton
+        <AdaptiveGlassCapsule
+          as={IconButton}
+          variant="icon-button"
+          tone={actionTone}
+          backingBoost={actionBoost}
           className="icon-button pressable"
           label={`${t("remove")}: ${book.title}`}
           title={t("remove")}
           onClick={() => onRemove(book)}
         >
           <Trash2 size={17} />
-        </IconButton>
+        </AdaptiveGlassCapsule>
       </div>
     </article>
   );

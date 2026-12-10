@@ -31,6 +31,7 @@ import { useLibrary } from "./app/useLibrary";
 import { useReaderNavigation } from "./app/useReaderNavigation";
 import { useCovers } from "./app/useCovers";
 import { useOnlineSearch } from "./app/useOnlineSearch";
+import { useAccessibilityPreferences } from "./hooks/useAccessibilityPreferences";
 import { useBookShelf, type AppSection, type ShelfFilter, type ShelfSort, type ShelfView } from "./bookshelf/useBookShelf";
 import { BookShelf } from "./bookshelf/BookShelf";
 import { EmptyShelf } from "./bookshelf/EmptyShelf";
@@ -249,6 +250,7 @@ export function App() {
 
   useApplyPreferences(preferences);
   useEveningMode(preferences);
+  useAccessibilityPreferences();
 
   const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
 

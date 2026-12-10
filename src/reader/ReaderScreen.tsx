@@ -1,5 +1,6 @@
 import { ArrowLeft, Bookmark, BookmarkCheck, Keyboard, MoreVertical, PanelLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import { LiveStatus } from "../components/LiveStatus";
 import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
@@ -9,12 +10,16 @@ import { createTranslator } from "../i18n";
 import { BookmarkManager } from "./BookmarkManager";
 import { KeymapHint } from "./KeymapHint";
 import { NotesPanel } from "./NotesPanel";
+import { ReaderCanvasContainer } from "./ReaderCanvasContainer";
+import { ReaderChromeContext, type EdgeLuminanceSample } from "./ReaderChromeContext";
 import { ReaderScrubber } from "./ReaderScrubber";
 import { ReaderStage } from "./ReaderStage";
 import { ReaderErrorBoundary } from "./ReaderErrorBoundary";
 import { SearchPanel } from "./SearchPanel";
 import { TTSBar } from "./TTSBar";
 import { TocTree } from "./TocTree";
+import { computeGlassBackingBoost } from "./edgeLuminance";
+import { resolveReaderColorScheme, type ResolvedColorScheme } from "./readerGlassTheme";
 import { useReaderChrome } from "./useReaderChrome";
 import { useSwipeGesture } from "./useSwipeGesture";
 import type { AnchorJumpRequest, JumpRequest } from "./types";
@@ -41,7 +46,6 @@ import { shouldPersistReadingSession } from "./readingSessionPersistence";
 import { formatChapterEta } from "./chapterEta";
 import { shouldRevealChromeFromPointer } from "./readerChromePointer";
 import { resolveTurnDistance } from "./pageTurnDistance";
-import { composePageColorTransform, isEveningWarmthActive } from "./pageColorTransform";
 
 type ReaderPanelTab = "contents" | "bookmarks" | "notes";
 const loadSettingsPanel = () => import("../settings/SettingsPanel");
@@ -92,8 +96,17 @@ export function ReaderScreen({
   const [goalStats, setGoalStats] = useState<GoalStats | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [bookmarkRenameTarget, setBookmarkRenameTarget] = useState<BookmarkRecord | undefined>();
+  const [chromePortalTarget, setChromePortalTarget] = useState<HTMLDivElement | null>(null);
+  const [edgeLuminance, setEdgeLuminance] = useState<EdgeLuminanceSample>({});
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false
+  );
+  const [eveningActive, setEveningActive] = useState<boolean>(() =>
+    typeof document !== "undefined" && document.documentElement.dataset.evening === "true"
+  );
   const [overflowOpen, setOverflowOpen] = useState(false);
-  const [eveningWarmth, setEveningWarmth] = useState(() => isEveningWarmthActive(preferences.wellness));
   const shellRef = useRef<HTMLElement | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
   const sessionStartRef = useRef(Date.now());
@@ -103,6 +116,62 @@ export function ReaderScreen({
   const lastRevealRef = useRef<number>(0);
   const readerPanelOpen = tocOpen || settingsOpen || overflowOpen;
   const supportsReadingFocus = ["epub", "txt", "mobi", "azw3"].includes(book.format);
+  const isPagedMedia = book.format === "pdf" || ["cbz", "zip", "cbr", "rar"].includes(book.format);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => setSystemPrefersDark(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncEvening = () => {
+      setEveningActive(document.documentElement.dataset.evening === "true");
+    };
+    syncEvening();
+    const observer = new MutationObserver(syncEvening);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-evening"] });
+    return () => observer.disconnect();
+  }, [preferences.wellness]);
+
+  const appColorScheme: ResolvedColorScheme =
+    preferences.themeMode === "dark"
+      ? "dark"
+      : preferences.themeMode === "light"
+      ? "light"
+      : systemPrefersDark
+      ? "dark"
+      : "light";
+  const resolvedColorScheme = resolveReaderColorScheme(preferences.readerColorPreset, appColorScheme);
+
+  const reportEdgeLuminance = useCallback((sample: EdgeLuminanceSample) => {
+    setEdgeLuminance((prev) =>
+      prev.top === sample.top && prev.bottom === sample.bottom ? prev : sample
+    );
+  }, []);
+
+  const topBackingBoost = useMemo(
+    () => computeGlassBackingBoost(edgeLuminance.top, resolvedColorScheme),
+    [edgeLuminance.top, resolvedColorScheme]
+  );
+  const bottomBackingBoost = useMemo(
+    () => computeGlassBackingBoost(edgeLuminance.bottom, resolvedColorScheme),
+    [edgeLuminance.bottom, resolvedColorScheme]
+  );
+
+  const chromeContextValue = useMemo(
+    () => ({
+      portalTarget: chromePortalTarget,
+      topBackingBoost,
+      bottomBackingBoost,
+      reportEdgeLuminance
+    }),
+    [bottomBackingBoost, chromePortalTarget, reportEdgeLuminance, topBackingBoost]
+  );
 
   const { controlsVisible, cursorHidden, revealChrome, hideChrome } = useReaderChrome(readerPanelOpen, preferences.readerChromeDelayMs);
 
@@ -133,28 +202,6 @@ export function ReaderScreen({
   useEffect(() => {
     void window.readerApi.getGoalStats().then(setGoalStats);
   }, []);
-
-  useEffect(() => {
-    const syncEvening = () => {
-      setEveningWarmth(isEveningWarmthActive(preferences.wellness));
-    };
-    syncEvening();
-    const id = window.setInterval(syncEvening, 60_000);
-    return () => window.clearInterval(id);
-  }, [preferences.wellness]);
-
-  const mediaColorTransform = composePageColorTransform({
-    brightness: preferences.brightness,
-    eveningWarmth,
-    comicNightFilter: preferences.comicNightFilter ?? "off",
-    paneKind: book.format === "pdf" ? "pdf" : "comic"
-  });
-  const textColorTransform = composePageColorTransform({
-    brightness: preferences.brightness,
-    eveningWarmth,
-    comicNightFilter: "off",
-    paneKind: "text"
-  });
 
   const handleBack = useCallback(async () => {
     const flushOptions = {
@@ -446,10 +493,10 @@ export function ReaderScreen({
 
   const handleStageClick = useCallback(
     (e: MouseEvent<HTMLElement>) => {
-      // Ignore clicks inside toolbar, bottom rail, TOC panel, settings panel, or bottom overlay stack
+      // Ignore clicks inside floating chrome, TOC panel, settings panel, or bottom overlay stack
       if (
         (e.target as HTMLElement).closest(
-          ".reader-toolbar, .reader-bottom-rail, .comic-scrubber, .reader-scrubber, .toc-panel, .settings-panel, .reader-bottom-stack"
+          ".reader-toolbar, .reader-bottom-rail, .toc-panel, .settings-panel, .comic-scrubber, .reader-scrubber, .media-controls, .reader-toast, .keymap-hint, .pomodoro-alert, .reader-bottom-stack"
         )
       ) {
         return;
@@ -639,378 +686,387 @@ export function ReaderScreen({
   });
 
   return (
-    <main
-      ref={shellRef}
-      className={`reader-shell ${controlsVisible || readerPanelOpen ? "controls-visible" : "controls-hidden"}${cursorHidden ? " cursor-hidden" : ""}${preferences.immersive ? " immersive" : ""}`}
-      data-color-preset={preferences.readerColorPreset === "default" ? undefined : preferences.readerColorPreset}
-      data-page-margin={preferences.pageMargin === "normal" ? undefined : preferences.pageMargin}
-      onPointerMove={(event) => {
-        const now = Date.now();
-        if (
-          shouldRevealChromeFromPointer(
-            event.clientY,
-            lastRevealRef.current,
-            now,
-            undefined,
-            undefined,
-            shellRef.current?.clientHeight
-          )
-        ) {
-          lastRevealRef.current = now;
-          revealChrome();
-        }
-      }}
-      onClick={handleStageClick}
-    >
-      <header
-        className="reader-toolbar"
-        aria-label="阅读工具栏"
-        inert={Boolean(preferences.immersive)}
-        onFocusCapture={handleToolbarFocus}
+    <ReaderChromeContext.Provider value={chromeContextValue}>
+      <main
+        ref={shellRef}
+        className={`reader-shell ${controlsVisible || readerPanelOpen ? "controls-visible" : "controls-hidden"}${cursorHidden ? " cursor-hidden" : ""}${preferences.immersive ? " immersive" : ""}`}
+        data-color-preset={preferences.readerColorPreset === "default" ? undefined : preferences.readerColorPreset}
+        data-color-scheme={resolvedColorScheme}
+        data-page-margin={preferences.pageMargin === "normal" ? undefined : preferences.pageMargin}
+        style={{ colorScheme: resolvedColorScheme }}
+        onPointerMove={(event) => {
+          const now = Date.now();
+          if (
+            shouldRevealChromeFromPointer(
+              event.clientY,
+              lastRevealRef.current,
+              now,
+              undefined,
+              undefined,
+              shellRef.current?.clientHeight
+            )
+          ) {
+            lastRevealRef.current = now;
+            revealChrome();
+          }
+        }}
+        onClick={handleStageClick}
       >
-        <button className="soft-button pressable reader-back-btn" onClick={() => void handleBack()}>
-          <ArrowLeft size={18} />
-          <span>{t("back")}</span>
-        </button>
-        <IconButton
-          className="icon-button pressable"
-          onClick={() => setTocOpen((value) => !value)}
-          label={t("contents")}
-          expanded={tocOpen}
-          controls="reader-toc-panel"
-        >
-          <PanelLeft size={18} />
-        </IconButton>
-        <div className="reader-title">
-          <span className="format-chip">{book.format.toUpperCase()}</span>
-          <strong>{book.title}</strong>
-        </div>
-        <div className="reader-progress" aria-label={t("progress")}>
-          <i style={{ scale: `${Math.max(0.03, progress.percent)} 1` }} />
-          <span>{percentLabel(progress)}</span>
-        </div>
-        {chapters.length > 1 && progress.chapterId ? (() => {
-          const idx = chapters.findIndex((ch) => ch.id === progress.chapterId);
-          return idx >= 0 ? (
-            <span className="reader-chapter-pos" title={t("chapterOf")}>
-              {idx + 1} / {chapters.length}
-            </span>
-          ) : null;
-        })() : null}
-        {chapterEta ? <span className="reader-chapter-eta">{chapterEta}</span> : null}
-        {sessionMinutes >= 1 && (
-          <span className="reader-session-time">已读 {sessionMinutes} 分</span>
-        )}
-        <div className="reader-toolbar-secondary">
-          <IconButton
-            className="icon-button pressable"
-            onClick={openTts}
-            label={t("readAloud")}
-            expanded={ttsOpen}
-          >
-            <Volume2 size={18} />
-          </IconButton>
-          <IconButton
-            className="icon-button pressable"
-            data-auto-scroll-control="true"
-            onClick={toggleAutoScroll}
-            label={autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}
-            title={autoScrollRunning ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
-            pressed={autoScrollRunning}
-          >
-            {autoScrollRunning ? <Pause size={18} /> : <Play size={18} />}
-          </IconButton>
-          <IconButton
-            className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
-            onClick={() => onPreferencesChange({ readingFocus: !preferences.readingFocus })}
-            label={t("readingFocus")}
-            pressed={preferences.readingFocus}
-            disabled={!supportsReadingFocus}
-          >
-            <span className="reader-focus-icon">◎</span>
-          </IconButton>
-          <IconButton
-            className="icon-button pressable"
-            onClick={() => setKeymapOpen((v) => !v)}
-            label={t("keyboardShortcuts")}
-            title={`${t("keyboardShortcuts")} (?)`}
-            expanded={keymapOpen}
-          >
-            <span style={{ fontWeight: 900, fontSize: 14, lineHeight: 1 }}>?</span>
-          </IconButton>
-        </div>
-        <IconButton className="icon-button pressable bookmark-pop" onClick={addBookmark} label={t("addBookmark")}>
-          {book.bookmarks.length ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
-        </IconButton>
-        <IconButton
-          className="icon-button pressable"
-          onPointerEnter={() => void loadSettingsPanel()}
-          onFocus={() => void loadSettingsPanel()}
-          onClick={() => {
-            setOverflowOpen(false);
-            toggleSettings();
-          }}
-          label={t("settings")}
-          expanded={settingsOpen}
-          controls={settingsMounted ? "settings-panel" : undefined}
-        >
-          <SlidersHorizontal size={18} />
-        </IconButton>
-        <div className="reader-toolbar-overflow" ref={overflowRef}>
-          <button
-            type="button"
-            className={`soft-button pressable toolbar-overflow-btn${overflowOpen ? " active" : ""}`}
-            aria-haspopup="menu"
-            aria-expanded={overflowOpen}
-            aria-label={t("moreActions")}
-            title={t("moreActions")}
-            onClick={() => setOverflowOpen((open) => !open)}
-          >
-            <MoreVertical size={18} />
-            <span className="toolbar-overflow-label">{t("moreActions")}</span>
-          </button>
-          {overflowOpen ? (
-            <div className="toolbar-overflow-menu" role="menu" aria-label={t("moreActions")}>
-              <button
-                type="button"
-                className="toolbar-overflow-item"
-                role="menuitem"
-                onClick={() => {
-                  setOverflowOpen(false);
-                  openTts();
-                }}
-              >
-                <Volume2 size={16} />
-                <span>{t("readAloud")}</span>
-              </button>
-              <button
-                type="button"
-                className={`toolbar-overflow-item${autoScrollRunning ? " active" : ""}`}
-                data-auto-scroll-control="true"
-                role="menuitem"
-                onClick={() => {
-                  setOverflowOpen(false);
-                  toggleAutoScroll();
-                }}
-              >
-                {autoScrollRunning ? <Pause size={16} /> : <Play size={16} />}
-                <span>{autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}</span>
-              </button>
-              <button
-                type="button"
-                className={`toolbar-overflow-item${preferences.readingFocus ? " active" : ""}`}
-                role="menuitem"
-                disabled={!supportsReadingFocus}
-                onClick={() => {
-                  setOverflowOpen(false);
-                  onPreferencesChange({ readingFocus: !preferences.readingFocus });
-                }}
-              >
-                <span className="reader-focus-icon toolbar-overflow-focus-icon" aria-hidden="true">◎</span>
-                <span>{t("readingFocus")}</span>
-              </button>
-              <div className="toolbar-overflow-divider" role="separator" />
-              <button
-                type="button"
-                className="toolbar-overflow-item"
-                role="menuitem"
-                onClick={() => {
-                  setOverflowOpen(false);
-                  setKeymapOpen((v) => !v);
-                }}
-              >
-                <Keyboard size={16} />
-                <span>{t("keyboardShortcuts")}</span>
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </header>
-      {keymapOpen && (
-        <KeymapHint
-          onClose={() => setKeymapOpen(false)}
-          singleKeyShortcuts={preferences.singleKeyShortcuts ?? true}
-          onToggleSingleKeyShortcuts={(singleKeyShortcuts) => onPreferencesChange({ singleKeyShortcuts })}
-        />
-      )}
-
-      <section
-        className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}
-        style={
-          {
-            "--reader-page-media-filter": mediaColorTransform.cssFilter,
-            "--reader-page-text-filter": textColorTransform.cssFilter
-          } as React.CSSProperties
-        }
-      >
-        <aside id="reader-toc-panel" className="toc-panel" aria-hidden={!tocOpen}>
-          <SegmentedControl
-            value={panelTab}
-            ariaLabel={`${t("contents")} / ${t("bookmarks")} / ${t("notes")}`}
-            options={[
-              ["contents", t("contents")],
-              ["bookmarks", t("bookmarks")],
-              ["notes", "笔记"]
-            ]}
-            onChange={(value) => setPanelTab(value as ReaderPanelTab)}
-          />
-          {panelTab === "contents" ? (
-            <div className="toc-section">
-              <h2>{t("contents")}</h2>
-              {toc.length ? (
-                <TocTree items={toc.slice(0, 120)} onJump={jumpToToc} />
-              ) : (
-                <p>{t("noBookmarks")}</p>
-              )}
-            </div>
-          ) : panelTab === "notes" ? (
-            <div className="toc-section">
-              <h2>笔记</h2>
-              <button className="soft-button pressable" style={{ alignSelf: "flex-start", marginBottom: 8 }} onClick={() => setExportOpen(true)}>
-                导出笔记
-              </button>
-              <NotesPanel
-                highlights={book.highlights ?? []}
+        <section className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}>
+          <aside id="reader-toc-panel" className="toc-panel" aria-hidden={!tocOpen}>
+            <SegmentedControl
+              value={panelTab}
+              ariaLabel={`${t("contents")} / ${t("bookmarks")} / ${t("notes")}`}
+              options={[
+                ["contents", t("contents")],
+                ["bookmarks", t("bookmarks")],
+                ["notes", "笔记"]
+              ]}
+              onChange={(value) => setPanelTab(value as ReaderPanelTab)}
+            />
+            {panelTab === "contents" ? (
+              <div className="toc-section">
+                <h2>{t("contents")}</h2>
+                {toc.length ? (
+                  <TocTree items={toc.slice(0, 120)} onJump={jumpToToc} />
+                ) : (
+                  <p>{t("noBookmarks")}</p>
+                )}
+              </div>
+            ) : panelTab === "notes" ? (
+              <div className="toc-section">
+                <h2>笔记</h2>
+                <button className="soft-button pressable" style={{ alignSelf: "flex-start", marginBottom: 8 }} onClick={() => setExportOpen(true)}>
+                  导出笔记
+                </button>
+                <NotesPanel
+                  highlights={book.highlights ?? []}
+                  t={t}
+                  onRemove={removeHighlights}
+                />
+              </div>
+            ) : (
+              <BookmarkManager
+                book={book}
+                selected={selectedBookmarks}
                 t={t}
-                onRemove={removeHighlights}
+                onSelectChange={setSelectedBookmarks}
+                onJump={jumpToBookmark}
+                onRename={renameBookmark}
+                onRemove={removeBookmarks}
               />
+            )}
+          </aside>
+
+          <ReaderCanvasContainer
+            brightness={preferences.brightness}
+            eveningWarmth={eveningActive}
+            comicNightFilter={preferences.comicNightFilter ?? "off"}
+            isPagedMedia={isPagedMedia}
+            colorScheme={resolvedColorScheme}
+          >
+            <ReaderErrorBoundary resetKey={`${book.id}:${book.fileUrl}`} t={t} onBack={onBack}>
+              <ReaderStage
+                book={book}
+                preferences={preferences}
+                t={t}
+                jumpRequest={jumpRequest}
+                onJumpHandled={handleJumpHandled}
+                anchorJumpRequest={anchorJumpRequest}
+                onProgress={saveProgress}
+                onToc={setToc}
+                onChapterInfo={handleChapterInfo}
+                onChapters={setChapters}
+                highlights={book.highlights}
+                onHighlightSave={saveHighlight}
+                onHighlightRemove={removeHighlights}
+                onRegisterPageTurn={registerPageTurn}
+                onRevealChrome={revealChrome}
+              />
+            </ReaderErrorBoundary>
+          </ReaderCanvasContainer>
+        </section>
+
+        <div className="reader-chrome-layer" data-color-scheme={resolvedColorScheme}>
+          <AdaptiveGlassCapsule
+            as="header"
+            variant="toolbar"
+            backingBoost={topBackingBoost}
+            className="reader-toolbar"
+            aria-label="阅读工具栏"
+            inert={Boolean(preferences.immersive)}
+            onFocusCapture={handleToolbarFocus}
+          >
+            <button className="soft-button pressable reader-back-btn" onClick={() => void handleBack()}>
+              <ArrowLeft size={18} />
+              <span>{t("back")}</span>
+            </button>
+            <IconButton
+              className="icon-button pressable"
+              onClick={() => setTocOpen((value) => !value)}
+              label={t("contents")}
+              expanded={tocOpen}
+              controls="reader-toc-panel"
+            >
+              <PanelLeft size={18} />
+            </IconButton>
+            <div className="reader-title">
+              <span className="format-chip">{book.format.toUpperCase()}</span>
+              <strong>{book.title}</strong>
             </div>
-          ) : (
-            <BookmarkManager
-              book={book}
-              selected={selectedBookmarks}
-              t={t}
-              onSelectChange={setSelectedBookmarks}
-              onJump={jumpToBookmark}
-              onRename={renameBookmark}
-              onRemove={removeBookmarks}
+            <div className="reader-progress" aria-label={t("progress")}>
+              <i style={{ scale: `${Math.max(0.03, progress.percent)} 1` }} />
+              <span>{percentLabel(progress)}</span>
+            </div>
+            {chapters.length > 1 && progress.chapterId ? (() => {
+              const idx = chapters.findIndex((ch) => ch.id === progress.chapterId);
+              return idx >= 0 ? (
+                <span className="reader-chapter-pos" title={t("chapterOf")}>
+                  {idx + 1} / {chapters.length}
+                </span>
+              ) : null;
+            })() : null}
+            {chapterEta ? <span className="reader-chapter-eta">{chapterEta}</span> : null}
+            {sessionMinutes >= 1 && (
+              <span className="reader-session-time">已读 {sessionMinutes} 分</span>
+            )}
+            <div className="reader-toolbar-secondary">
+              <IconButton
+                className="icon-button pressable"
+                onClick={openTts}
+                label={t("readAloud")}
+                expanded={ttsOpen}
+              >
+                <Volume2 size={18} />
+              </IconButton>
+              <IconButton
+                className="icon-button pressable"
+                data-auto-scroll-control="true"
+                onClick={toggleAutoScroll}
+                label={autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}
+                title={autoScrollRunning ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
+                pressed={autoScrollRunning}
+              >
+                {autoScrollRunning ? <Pause size={18} /> : <Play size={18} />}
+              </IconButton>
+              <IconButton
+                className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
+                onClick={() => onPreferencesChange({ readingFocus: !preferences.readingFocus })}
+                label={t("readingFocus")}
+                pressed={preferences.readingFocus}
+                disabled={!supportsReadingFocus}
+              >
+                <span className="reader-focus-icon">◎</span>
+              </IconButton>
+              <IconButton
+                className="icon-button pressable"
+                onClick={() => setKeymapOpen((v) => !v)}
+                label={t("keyboardShortcuts")}
+                title={`${t("keyboardShortcuts")} (?)`}
+                expanded={keymapOpen}
+              >
+                <span style={{ fontWeight: 900, fontSize: 14, lineHeight: 1 }}>?</span>
+              </IconButton>
+            </div>
+            <IconButton className="icon-button pressable bookmark-pop" onClick={addBookmark} label={t("addBookmark")}>
+              {book.bookmarks.length ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+            </IconButton>
+            <IconButton
+              className="icon-button pressable"
+              onPointerEnter={() => void loadSettingsPanel()}
+              onFocus={() => void loadSettingsPanel()}
+              onClick={() => {
+                setOverflowOpen(false);
+                toggleSettings();
+              }}
+              label={t("settings")}
+              expanded={settingsOpen}
+              controls={settingsMounted ? "settings-panel" : undefined}
+            >
+              <SlidersHorizontal size={18} />
+            </IconButton>
+            <div className="reader-toolbar-overflow" ref={overflowRef}>
+              <button
+                type="button"
+                className={`soft-button pressable toolbar-overflow-btn${overflowOpen ? " active" : ""}`}
+                aria-haspopup="menu"
+                aria-expanded={overflowOpen}
+                aria-label={t("moreActions")}
+                title={t("moreActions")}
+                onClick={() => setOverflowOpen((open) => !open)}
+              >
+                <MoreVertical size={18} />
+                <span className="toolbar-overflow-label">{t("moreActions")}</span>
+              </button>
+              {overflowOpen ? (
+                <AdaptiveGlassCapsule variant="popover" className="toolbar-overflow-menu" role="menu" aria-label={t("moreActions")}>
+                  <button
+                    type="button"
+                    className="toolbar-overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      openTts();
+                    }}
+                  >
+                    <Volume2 size={16} />
+                    <span>{t("readAloud")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`toolbar-overflow-item${autoScrollRunning ? " active" : ""}`}
+                    data-auto-scroll-control="true"
+                    role="menuitem"
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      toggleAutoScroll();
+                    }}
+                  >
+                    {autoScrollRunning ? <Pause size={16} /> : <Play size={16} />}
+                    <span>{autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`toolbar-overflow-item${preferences.readingFocus ? " active" : ""}`}
+                    role="menuitem"
+                    disabled={!supportsReadingFocus}
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      onPreferencesChange({ readingFocus: !preferences.readingFocus });
+                    }}
+                  >
+                    <span className="reader-focus-icon toolbar-overflow-focus-icon" aria-hidden="true">◎</span>
+                    <span>{t("readingFocus")}</span>
+                  </button>
+                  <div className="toolbar-overflow-divider" role="separator" />
+                  <button
+                    type="button"
+                    className="toolbar-overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      setKeymapOpen((v) => !v);
+                    }}
+                  >
+                    <Keyboard size={16} />
+                    <span>{t("keyboardShortcuts")}</span>
+                  </button>
+                </AdaptiveGlassCapsule>
+              ) : null}
+            </div>
+          </AdaptiveGlassCapsule>
+
+          {keymapOpen && (
+            <KeymapHint
+              onClose={() => setKeymapOpen(false)}
+              singleKeyShortcuts={preferences.singleKeyShortcuts ?? true}
+              onToggleSingleKeyShortcuts={(singleKeyShortcuts) => onPreferencesChange({ singleKeyShortcuts })}
             />
           )}
-        </aside>
 
-        <ReaderErrorBoundary resetKey={`${book.id}:${book.fileUrl}`} t={t} onBack={onBack}>
-          <ReaderStage
-            book={book}
-            preferences={preferences}
-            t={t}
-            jumpRequest={jumpRequest}
-            onJumpHandled={handleJumpHandled}
-            anchorJumpRequest={anchorJumpRequest}
-            onProgress={saveProgress}
-            onToc={setToc}
-            onChapterInfo={handleChapterInfo}
-            onChapters={setChapters}
-            highlights={book.highlights}
-            onHighlightSave={saveHighlight}
-            onHighlightRemove={removeHighlights}
-            onRegisterPageTurn={registerPageTurn}
-            onRevealChrome={revealChrome}
+          <div ref={setChromePortalTarget} className="reader-chrome-portal-slot" />
+
+          <div className="reader-bottom-stack">
+            <LiveStatus as="div" variant="alert" className="pomodoro-alert">
+              {pomodoroAlert ? (
+                <>
+                  <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
+                  <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
+                    ×
+                  </IconButton>
+                </>
+              ) : null}
+            </LiveStatus>
+
+            <ToastRegion
+              toast={toast}
+              onDismiss={dismissToast}
+              onPause={pauseToast}
+              onResume={resumeToast}
+            />
+
+            {ttsOpen && (
+              <TTSBar
+                text={ttsText}
+                t={t}
+                onClose={() => setTtsOpen(false)}
+              />
+            )}
+          </div>
+
+          {chapters.length > 1 && progress.kind !== "page" && (
+            <ReaderScrubber
+              progress={progress}
+              chapters={chapters}
+              toc={toc}
+              onSeekChapter={handleScrubberSeek}
+              reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
+              onFocusCapture={handleToolbarFocus}
+            />
+          )}
+
+          <SearchPanel
+            chapters={chapters}
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onJump={(chapterId) => {
+              setAnchorJumpRequest({ targetId: chapterId, token: Date.now() });
+            }}
           />
-        </ReaderErrorBoundary>
-      </section>
 
-      <div className="reader-bottom-stack">
-        <LiveStatus as="div" variant="alert" className="pomodoro-alert">
-          {pomodoroAlert ? (
-            <>
-              <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
-              <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
-                ×
-              </IconButton>
-            </>
+          {settingsMounted ? (
+            <Suspense fallback={<LoadingState label={t("loading")} />}>
+              <SettingsPanel
+                open={settingsOpen}
+                preferences={preferences}
+                t={t}
+                onClose={() => setSettingsOpen(false)}
+                onChange={onPreferencesChange}
+              />
+            </Suspense>
           ) : null}
-        </LiveStatus>
 
-        <ToastRegion
-          toast={toast}
-          onDismiss={dismissToast}
-          onPause={pauseToast}
-          onResume={resumeToast}
-        />
+          {showSummary && (
+            <DailySummaryCard
+              book={book}
+              sessionMinutes={sessionMinutes}
+              goalStats={goalStats}
+              onClose={() => { setShowSummary(false); onBack(); }}
+            />
+          )}
 
-        {ttsOpen && (
-          <TTSBar
-            text={ttsText}
-            t={t}
-            onClose={() => setTtsOpen(false)}
-          />
-        )}
-      </div>
+          {exportOpen && (
+            <ExportSheet
+              bookTitle={book.title}
+              onExport={async (format) => {
+                const content = format === "markdown"
+                  ? exportMarkdown(book)
+                  : exportAnkiTsv(book);
+                const fileName = readerNotesExportFileName(book.title, format);
+                try {
+                  await window.readerApi.saveFile(content, fileName);
+                } catch {
+                  // save dialog cancelled or write error — just close the sheet
+                }
+                setExportOpen(false);
+              }}
+              onClose={() => setExportOpen(false)}
+            />
+          )}
 
-      {chapters.length > 1 && progress.kind !== "page" && (
-        <ReaderScrubber
-          progress={progress}
-          chapters={chapters}
-          toc={toc}
-          onSeekChapter={handleScrubberSeek}
-          reduceMotion={preferences.reduceMotion || preferences.motion === "reduced"}
-          brightness={preferences.brightness}
-          brightnessLabel={t("brightness")}
-          onFocusCapture={handleToolbarFocus}
-        />
-      )}
-
-      <SearchPanel
-        chapters={chapters}
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onJump={(chapterId) => {
-          setAnchorJumpRequest({ targetId: chapterId, token: Date.now() });
-        }}
-      />
-
-      {settingsMounted ? (
-        <Suspense fallback={<LoadingState label={t("loading")} />}>
-          <SettingsPanel
-            open={settingsOpen}
-            preferences={preferences}
-            t={t}
-            onClose={() => setSettingsOpen(false)}
-            onChange={onPreferencesChange}
-          />
-        </Suspense>
-      ) : null}
-
-
-      {showSummary && (
-        <DailySummaryCard
-          book={book}
-          sessionMinutes={sessionMinutes}
-          goalStats={goalStats}
-          onClose={() => { setShowSummary(false); onBack(); }}
-        />
-      )}
-
-      {exportOpen && (
-        <ExportSheet
-          bookTitle={book.title}
-          onExport={async (format) => {
-            const content = format === "markdown"
-              ? exportMarkdown(book)
-              : exportAnkiTsv(book);
-            const fileName = readerNotesExportFileName(book.title, format);
-            try {
-              await window.readerApi.saveFile(content, fileName);
-            } catch {
-              // save dialog cancelled or write error — just close the sheet
-            }
-            setExportOpen(false);
-          }}
-          onClose={() => setExportOpen(false)}
-        />
-      )}
-
-      {bookmarkRenameTarget ? (
-        <TextInputDialog
-          title={t("rename")}
-          initialValue={bookmarkRenameTarget.label}
-          confirmLabel={t("saveChanges")}
-          cancelLabel={t("cancel")}
-          onConfirm={saveBookmarkRename}
-          onCancel={() => setBookmarkRenameTarget(undefined)}
-        />
-      ) : null}
-    </main>
+          {bookmarkRenameTarget ? (
+            <TextInputDialog
+              title={t("rename")}
+              initialValue={bookmarkRenameTarget.label}
+              confirmLabel={t("saveChanges")}
+              cancelLabel={t("cancel")}
+              onConfirm={saveBookmarkRename}
+              onCancel={() => setBookmarkRenameTarget(undefined)}
+            />
+          ) : null}
+        </div>
+      </main>
+    </ReaderChromeContext.Provider>
   );
 }
 

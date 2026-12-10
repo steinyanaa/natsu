@@ -77,10 +77,10 @@ describe("BookShelf", () => {
 
   it("renders all four icon action buttons when collections exist and three when none exist", () => {
     const withCollections = renderShelf({ view: "grid", books: [sampleBooks[0]] });
-    expect(withCollections.match(/class="icon-button pressable"/g)?.length).toBe(4);
+    expect(withCollections.match(/class="[^"]*\bicon-button pressable\b"/g)?.length).toBe(4);
 
     const withoutCollections = renderShelf({ view: "grid", books: [sampleBooks[0]], collections: [] });
-    expect(withoutCollections.match(/class="icon-button pressable"/g)?.length).toBe(3);
+    expect(withoutCollections.match(/class="[^"]*\bicon-button pressable\b"/g)?.length).toBe(3);
   });
 
   it("renders selected toggle button on selected tiles and cover art image when coverUrl is provided", () => {

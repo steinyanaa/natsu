@@ -1,15 +1,30 @@
 import { useEffect, useState } from "react";
 import type * as React from "react";
-import { clampSelectionMenuPosition, readerContainsSelectionNode } from "./selectionMenuState";
+import { clampSelectionMenuPosition, readerContainsSelectionNode, type AnchorRect } from "./selectionMenuState";
+
+export interface SelectionMenuAnchor {
+  x: number;
+  y: number;
+  chapterId: string;
+  anchorRect: AnchorRect;
+}
+
+export interface DictionaryWordState {
+  word: string;
+  x: number;
+  y: number;
+  placement?: "above" | "below";
+  anchorRect?: AnchorRect;
+}
 
 export function useDictionary(
   scrollerRef: React.RefObject<HTMLDivElement | null>,
   _highlights: unknown[],
   dictionaryEnabled: boolean
 ) {
-  const [selectionMenu, setSelectionMenu] = useState<{ x: number; y: number; chapterId: string } | undefined>();
+  const [selectionMenu, setSelectionMenu] = useState<SelectionMenuAnchor | undefined>();
   const [selectionText, setSelectionText] = useState("");
-  const [dictWord, setDictWord] = useState<{ word: string; x: number; y: number } | undefined>();
+  const [dictWord, setDictWord] = useState<DictionaryWordState | undefined>();
 
   // Listen for selection changes (rAF-throttled to avoid high-frequency re-renders)
   useEffect(() => {
@@ -47,6 +62,12 @@ export function useDictionary(
           x: position.x,
           y: position.y,
           chapterId: chapterEl.id,
+          anchorRect: {
+            left: rect.left,
+            top: rect.top,
+            bottom: rect.bottom,
+            width: rect.width,
+          },
         });
       });
     };

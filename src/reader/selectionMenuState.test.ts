@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  clampDictionaryPopoverPosition,
+  clampScrubberTooltipLeft,
   clampSelectionMenuPosition,
   readerContainsSelectionNode,
   shouldShowDictionaryAction
@@ -41,5 +43,82 @@ describe("clampSelectionMenuPosition", () => {
       x: 112,
       y: 24
     });
+  });
+});
+
+describe("clampDictionaryPopoverPosition", () => {
+  it("places the popover above the selection when there is sufficient top space", () => {
+    expect(
+      clampDictionaryPopoverPosition(
+        { left: 400, top: 300, bottom: 324, width: 60 },
+        { width: 1000, height: 800 },
+        { width: 320, height: 180, margin: 8, gap: 10 }
+      )
+    ).toEqual({
+      x: 270,
+      y: 110,
+      placement: "above"
+    });
+  });
+
+  it("flips below the selection near the top edge and clamps horizontally", () => {
+    expect(
+      clampDictionaryPopoverPosition(
+        { left: 20, top: 40, bottom: 64, width: 40 },
+        { width: 1000, height: 800 },
+        { width: 320, height: 180, margin: 8, gap: 10 }
+      )
+    ).toEqual({
+      x: 8,
+      y: 74,
+      placement: "below"
+    });
+  });
+
+  it("clamps horizontally inside the right viewport margin", () => {
+    expect(
+      clampDictionaryPopoverPosition(
+        { left: 920, top: 260, bottom: 284, width: 60 },
+        { width: 1000, height: 800 },
+        { width: 320, height: 180, margin: 8, gap: 10 }
+      )
+    ).toEqual({
+      x: 672,
+      y: 70,
+      placement: "above"
+    });
+  });
+
+  it("clamps vertically inside a short viewport when flipped below", () => {
+    expect(
+      clampDictionaryPopoverPosition(
+        { left: 200, top: 100, bottom: 130, width: 40 },
+        { width: 640, height: 240 },
+        { width: 320, height: 180, margin: 8, gap: 10 }
+      )
+    ).toEqual({
+      x: 60,
+      y: 52,
+      placement: "below"
+    });
+  });
+});
+
+describe("clampScrubberTooltipLeft", () => {
+  it("clamps tooltips and 124px comic previews within track edges at 0% and 100%", () => {
+    expect(clampScrubberTooltipLeft(0, 500, 124)).toBe(62);
+    expect(clampScrubberTooltipLeft(1, 500, 124)).toBe(438);
+    expect(clampScrubberTooltipLeft(0.5, 500, 124)).toBe(250);
+  });
+
+  it("centers tooltips that are wider than the track and handles zero track width", () => {
+    expect(clampScrubberTooltipLeft(0, 100, 160)).toBe(50);
+    expect(clampScrubberTooltipLeft(1, 100, 160)).toBe(50);
+    expect(clampScrubberTooltipLeft(0.5, 0, 124)).toBe(0);
+  });
+
+  it("clamps out-of-range ratios before computing pixel offset", () => {
+    expect(clampScrubberTooltipLeft(-0.5, 400, 80)).toBe(40);
+    expect(clampScrubberTooltipLeft(1.5, 400, 80)).toBe(360);
   });
 });

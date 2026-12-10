@@ -1,4 +1,4 @@
-import { ArrowLeft, Bookmark, BookmarkCheck, PanelLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, Keyboard, MoreVertical, PanelLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { LiveStatus } from "../components/LiveStatus";
 import { IconButton } from "../components/IconButton";
@@ -92,19 +92,43 @@ export function ReaderScreen({
   const [goalStats, setGoalStats] = useState<GoalStats | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [bookmarkRenameTarget, setBookmarkRenameTarget] = useState<BookmarkRecord | undefined>();
+  const [overflowOpen, setOverflowOpen] = useState(false);
   const [eveningWarmth, setEveningWarmth] = useState(() => isEveningWarmthActive(preferences.wellness));
   const shellRef = useRef<HTMLElement | null>(null);
+  const overflowRef = useRef<HTMLDivElement | null>(null);
   const sessionStartRef = useRef(Date.now());
   const saveTimer = useRef<number | undefined>(undefined);
   const latestProgressRef = useRef(progress);
   const lastSavedPercentRef = useRef(book.progress?.percent ?? progress.percent);
   const lastRevealRef = useRef<number>(0);
-  const readerPanelOpen = tocOpen || settingsOpen;
+  const readerPanelOpen = tocOpen || settingsOpen || overflowOpen;
   const supportsReadingFocus = ["epub", "txt", "mobi", "azw3"].includes(book.format);
 
   const { controlsVisible, cursorHidden, revealChrome, hideChrome } = useReaderChrome(readerPanelOpen, preferences.readerChromeDelayMs);
 
   const { pomodoroAlert, dismissPomodoroAlert } = useReadingSession(preferences.wellness);
+
+  useEffect(() => {
+    if (!overflowOpen) {
+      return;
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      if (overflowRef.current && !overflowRef.current.contains(event.target as Node)) {
+        setOverflowOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => window.removeEventListener("pointerdown", handlePointerDown);
+  }, [overflowOpen]);
+
+  const openTts = useCallback(() => {
+    const currentChapter = chapters.find((ch) => ch.id === progress.chapterId) ?? chapters[0];
+    const text = currentChapter?.plainText ?? "";
+    if (text.trim()) {
+      setTtsText(text);
+      setTtsOpen(true);
+    }
+  }, [chapters, progress.chapterId]);
 
   useEffect(() => {
     void window.readerApi.getGoalStats().then(setGoalStats);
@@ -422,10 +446,10 @@ export function ReaderScreen({
 
   const handleStageClick = useCallback(
     (e: MouseEvent<HTMLElement>) => {
-      // Ignore clicks inside toolbar, bottom rail, TOC panel, or settings panel
+      // Ignore clicks inside toolbar, bottom rail, TOC panel, settings panel, or bottom overlay stack
       if (
         (e.target as HTMLElement).closest(
-          ".reader-toolbar, .reader-bottom-rail, .comic-scrubber, .reader-scrubber, .toc-panel, .settings-panel"
+          ".reader-toolbar, .reader-bottom-rail, .comic-scrubber, .reader-scrubber, .toc-panel, .settings-panel, .reader-bottom-stack"
         )
       ) {
         return;
@@ -528,6 +552,7 @@ export function ReaderScreen({
       setSettingsOpen(false);
       setSearchOpen(false);
       setKeymapOpen(false);
+      setOverflowOpen(false);
       return;
     }
 
@@ -643,7 +668,7 @@ export function ReaderScreen({
         inert={Boolean(preferences.immersive)}
         onFocusCapture={handleToolbarFocus}
       >
-        <button className="soft-button pressable" onClick={() => void handleBack()}>
+        <button className="soft-button pressable reader-back-btn" onClick={() => void handleBack()}>
           <ArrowLeft size={18} />
           <span>{t("back")}</span>
         </button>
@@ -676,63 +701,130 @@ export function ReaderScreen({
         {sessionMinutes >= 1 && (
           <span className="reader-session-time">已读 {sessionMinutes} 分</span>
         )}
-        <IconButton
-          className="icon-button pressable"
-          onClick={() => {
-            const currentChapter = chapters.find((ch) => ch.id === progress.chapterId) ?? chapters[0];
-            const text = currentChapter?.plainText ?? "";
-            if (text.trim()) {
-              setTtsText(text);
-              setTtsOpen(true);
-            }
-          }}
-          label={t("readAloud")}
-          expanded={ttsOpen}
-        >
-          <Volume2 size={18} />
-        </IconButton>
-        <IconButton
-          className="icon-button pressable"
-          data-auto-scroll-control="true"
-          onClick={toggleAutoScroll}
-          label={autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}
-          title={autoScrollRunning ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
-          pressed={autoScrollRunning}
-        >
-          {autoScrollRunning ? <Pause size={18} /> : <Play size={18} />}
-        </IconButton>
-        <IconButton
-          className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
-          onClick={() => onPreferencesChange({ readingFocus: !preferences.readingFocus })}
-          label={t("readingFocus")}
-          pressed={preferences.readingFocus}
-          disabled={!supportsReadingFocus}
-        >
-          <span className="reader-focus-icon">◎</span>
-        </IconButton>
+        <div className="reader-toolbar-secondary">
+          <IconButton
+            className="icon-button pressable"
+            onClick={openTts}
+            label={t("readAloud")}
+            expanded={ttsOpen}
+          >
+            <Volume2 size={18} />
+          </IconButton>
+          <IconButton
+            className="icon-button pressable"
+            data-auto-scroll-control="true"
+            onClick={toggleAutoScroll}
+            label={autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}
+            title={autoScrollRunning ? `${t("pauseAutoScroll")} (Space)` : `${t("autoScroll")} (Space)`}
+            pressed={autoScrollRunning}
+          >
+            {autoScrollRunning ? <Pause size={18} /> : <Play size={18} />}
+          </IconButton>
+          <IconButton
+            className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
+            onClick={() => onPreferencesChange({ readingFocus: !preferences.readingFocus })}
+            label={t("readingFocus")}
+            pressed={preferences.readingFocus}
+            disabled={!supportsReadingFocus}
+          >
+            <span className="reader-focus-icon">◎</span>
+          </IconButton>
+          <IconButton
+            className="icon-button pressable"
+            onClick={() => setKeymapOpen((v) => !v)}
+            label={t("keyboardShortcuts")}
+            title={`${t("keyboardShortcuts")} (?)`}
+            expanded={keymapOpen}
+          >
+            <span style={{ fontWeight: 900, fontSize: 14, lineHeight: 1 }}>?</span>
+          </IconButton>
+        </div>
         <IconButton className="icon-button pressable bookmark-pop" onClick={addBookmark} label={t("addBookmark")}>
           {book.bookmarks.length ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
         </IconButton>
         <IconButton
           className="icon-button pressable"
-          onClick={() => setKeymapOpen((v) => !v)}
-          label={t("keyboardShortcuts")}
-          title={`${t("keyboardShortcuts")} (?)`}
-          expanded={keymapOpen}
-        >
-          <span style={{ fontWeight: 900, fontSize: 14, lineHeight: 1 }}>?</span>
-        </IconButton>
-        <IconButton
-          className="icon-button pressable"
           onPointerEnter={() => void loadSettingsPanel()}
           onFocus={() => void loadSettingsPanel()}
-          onClick={toggleSettings}
+          onClick={() => {
+            setOverflowOpen(false);
+            toggleSettings();
+          }}
           label={t("settings")}
           expanded={settingsOpen}
           controls={settingsMounted ? "settings-panel" : undefined}
         >
           <SlidersHorizontal size={18} />
         </IconButton>
+        <div className="reader-toolbar-overflow" ref={overflowRef}>
+          <button
+            type="button"
+            className={`soft-button pressable toolbar-overflow-btn${overflowOpen ? " active" : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={overflowOpen}
+            aria-label={t("moreActions")}
+            title={t("moreActions")}
+            onClick={() => setOverflowOpen((open) => !open)}
+          >
+            <MoreVertical size={18} />
+            <span className="toolbar-overflow-label">{t("moreActions")}</span>
+          </button>
+          {overflowOpen ? (
+            <div className="toolbar-overflow-menu" role="menu" aria-label={t("moreActions")}>
+              <button
+                type="button"
+                className="toolbar-overflow-item"
+                role="menuitem"
+                onClick={() => {
+                  setOverflowOpen(false);
+                  openTts();
+                }}
+              >
+                <Volume2 size={16} />
+                <span>{t("readAloud")}</span>
+              </button>
+              <button
+                type="button"
+                className={`toolbar-overflow-item${autoScrollRunning ? " active" : ""}`}
+                data-auto-scroll-control="true"
+                role="menuitem"
+                onClick={() => {
+                  setOverflowOpen(false);
+                  toggleAutoScroll();
+                }}
+              >
+                {autoScrollRunning ? <Pause size={16} /> : <Play size={16} />}
+                <span>{autoScrollRunning ? t("pauseAutoScroll") : t("autoScroll")}</span>
+              </button>
+              <button
+                type="button"
+                className={`toolbar-overflow-item${preferences.readingFocus ? " active" : ""}`}
+                role="menuitem"
+                disabled={!supportsReadingFocus}
+                onClick={() => {
+                  setOverflowOpen(false);
+                  onPreferencesChange({ readingFocus: !preferences.readingFocus });
+                }}
+              >
+                <span className="reader-focus-icon toolbar-overflow-focus-icon" aria-hidden="true">◎</span>
+                <span>{t("readingFocus")}</span>
+              </button>
+              <div className="toolbar-overflow-divider" role="separator" />
+              <button
+                type="button"
+                className="toolbar-overflow-item"
+                role="menuitem"
+                onClick={() => {
+                  setOverflowOpen(false);
+                  setKeymapOpen((v) => !v);
+                }}
+              >
+                <Keyboard size={16} />
+                <span>{t("keyboardShortcuts")}</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
       </header>
       {keymapOpen && (
         <KeymapHint
@@ -817,6 +909,34 @@ export function ReaderScreen({
         </ReaderErrorBoundary>
       </section>
 
+      <div className="reader-bottom-stack">
+        <LiveStatus as="div" variant="alert" className="pomodoro-alert">
+          {pomodoroAlert ? (
+            <>
+              <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
+              <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
+                ×
+              </IconButton>
+            </>
+          ) : null}
+        </LiveStatus>
+
+        <ToastRegion
+          toast={toast}
+          onDismiss={dismissToast}
+          onPause={pauseToast}
+          onResume={resumeToast}
+        />
+
+        {ttsOpen && (
+          <TTSBar
+            text={ttsText}
+            t={t}
+            onClose={() => setTtsOpen(false)}
+          />
+        )}
+      </div>
+
       {chapters.length > 1 && progress.kind !== "page" && (
         <ReaderScrubber
           progress={progress}
@@ -830,13 +950,6 @@ export function ReaderScreen({
         />
       )}
 
-      <ToastRegion
-        toast={toast}
-        onDismiss={dismissToast}
-        onPause={pauseToast}
-        onResume={resumeToast}
-      />
-
       <SearchPanel
         chapters={chapters}
         open={searchOpen}
@@ -845,14 +958,6 @@ export function ReaderScreen({
           setAnchorJumpRequest({ targetId: chapterId, token: Date.now() });
         }}
       />
-
-      {ttsOpen && (
-        <TTSBar
-          text={ttsText}
-          t={t}
-          onClose={() => setTtsOpen(false)}
-        />
-      )}
 
       {settingsMounted ? (
         <Suspense fallback={<LoadingState label={t("loading")} />}>
@@ -866,16 +971,6 @@ export function ReaderScreen({
         </Suspense>
       ) : null}
 
-      <LiveStatus as="div" variant="alert" className="pomodoro-alert">
-        {pomodoroAlert ? (
-          <>
-            <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
-            <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
-              ×
-            </IconButton>
-          </>
-        ) : null}
-      </LiveStatus>
 
       {showSummary && (
         <DailySummaryCard

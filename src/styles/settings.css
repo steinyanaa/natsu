@@ -11,7 +11,7 @@
   transform: translateX(106%);
   visibility: hidden;
   transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear var(--motion-slow);
-  z-index: 30;
+  z-index: var(--z-panel);
   overflow: hidden auto;
   will-change: transform;
 }
@@ -46,7 +46,7 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-medium) var(--ease-soft);
-  z-index: 29;
+  z-index: var(--z-scrim);
 }
 
 .settings-scrim.open {

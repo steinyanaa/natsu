@@ -188,6 +188,7 @@ export type TranslationKey =
   | "highlightPink"
   | "addNote"
   | "lookupDictionary"
+  | "moreActions"
   | "ttsControls"
   | "ttsPlay"
   | "ttsPause"
@@ -397,6 +398,7 @@ const zh: Record<TranslationKey, string> = {
   highlightPink: "粉色高亮",
   addNote: "添加批注",
   lookupDictionary: "查词典",
+  moreActions: "更多",
   ttsControls: "朗读控制",
   ttsPlay: "开始朗读",
   ttsPause: "暂停朗读",
@@ -607,6 +609,7 @@ const ja: Record<TranslationKey, string> = {
   highlightPink: "ピンクのハイライト",
   addNote: "メモを追加",
   lookupDictionary: "辞書で調べる",
+  moreActions: "もっと見る",
   ttsControls: "読み上げコントロール",
   ttsPlay: "読み上げを再生",
   ttsPause: "読み上げを一時停止",
@@ -817,6 +820,7 @@ const en: Record<TranslationKey, string> = {
   highlightPink: "Pink highlight",
   addNote: "Add note",
   lookupDictionary: "Look up in dictionary",
+  moreActions: "More",
   ttsControls: "Read aloud controls",
   ttsPlay: "Play read aloud",
   ttsPause: "Pause read aloud",

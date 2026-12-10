@@ -534,7 +534,7 @@
   border-radius: 12px;
   box-shadow: var(--glass-specular-rim), 0 12px 32px rgba(0, 0, 0, 0.28);
   min-width: 160px;
-  z-index: 200;
+  z-index: var(--z-popover);
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -592,7 +592,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 18px;
-  z-index: 300;
+  z-index: var(--z-floating);
   animation: batch-bar-in 200ms var(--ease-soft) both;
   will-change: transform;
 }
@@ -902,7 +902,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 20;
+  z-index: var(--z-chrome);
   height: 48px;
   padding: 0 20px;
   border: 0;
@@ -1020,6 +1020,9 @@ dialog.modal-dialog.command-backdrop::backdrop {
 .reader-scrubber-tooltip {
   position: absolute;
   bottom: 28px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--scrim-popover-fill);
@@ -1055,7 +1058,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
 .page-curl-overlay {
   position: fixed;
   inset: 0;
-  z-index: 25;
+  z-index: var(--z-effect);
   pointer-events: none;
   perspective: 1800px;
 }
@@ -1123,7 +1126,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
 /* ── Open Book Transition ───────────────────────────────── */
 .open-book-transition {
   position: fixed;
-  z-index: 50;
+  z-index: var(--z-effect);
   pointer-events: none;
   background: var(--reader-bg, #fff);
   border-radius: 0;
@@ -1178,9 +1181,9 @@ dialog.modal-dialog.command-backdrop::backdrop {
 /* ── Dictionary Popover ─────────────────────────────────── */
 .dict-popover {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-popover);
   min-width: 200px;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 16px));
   padding: 12px 14px 10px;
   border-radius: 14px;
   background: var(--glass-bg);
@@ -1280,11 +1283,6 @@ dialog.modal-dialog.command-backdrop::backdrop {
 
 /* ── Pomodoro Alert ──────────────────────────────────────── */
 .pomodoro-alert {
-  position: fixed;
-  bottom: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 35;
   display: flex;
   align-items: center;
   gap: 10px;

@@ -7,6 +7,7 @@ import { resolveExistingTargetId, targetIdFromHashHref } from "./navigation";
 import { PageCurl } from "./PageCurl";
 import { ErrorState, LoadingState } from "./ReaderState";
 import { SelectionMenu } from "./SelectionMenu";
+import { clampDictionaryPopoverPosition } from "./selectionMenuState";
 import { DictionaryPopover } from "./DictionaryPopover";
 import { applyHighlightToDOM, selectionToHighlightData } from "./highlightUtils";
 import { imageUrlsFromHtml } from "./htmlMedia";
@@ -1529,7 +1530,7 @@ export function TextPane({
               setNoteTargetChapterIndex(undefined);
             }, 300);
           }}
-          style={{ left: noteOverlay.left, position: "fixed", top: noteOverlay.top, zIndex: 5 }}
+          style={{ left: noteOverlay.left, position: "fixed", top: noteOverlay.top }}
         >
           <button
             aria-label="Close footnote"
@@ -1561,7 +1562,17 @@ export function TextPane({
           onLookup={
             preferences.dictionaryEnabled ?? true
               ? (word) => {
-                  setDictWord({ word, x: selectionMenu.x, y: selectionMenu.y - 160 });
+                  const clamped = clampDictionaryPopoverPosition(
+                    selectionMenu.anchorRect,
+                    { width: window.innerWidth, height: window.innerHeight }
+                  );
+                  setDictWord({
+                    word,
+                    x: clamped.x,
+                    y: clamped.y,
+                    placement: clamped.placement,
+                    anchorRect: selectionMenu.anchorRect,
+                  });
                   setSelectionMenu(undefined);
                 }
               : undefined
@@ -1573,6 +1584,8 @@ export function TextPane({
           word={dictWord.word}
           x={dictWord.x}
           y={dictWord.y}
+          placement={dictWord.placement}
+          anchorRect={dictWord.anchorRect}
           onClose={() => setDictWord(undefined)}
         />
       )}

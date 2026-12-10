@@ -1,6 +1,6 @@
 import { BookOpen, Copy, MessageSquarePlus } from "lucide-react";
 import { IconButton } from "../components/IconButton";
-import type { createTranslator, TranslationKey } from "../i18n";
+import { createTranslator, type TranslationKey } from "../i18n";
 import { shouldShowDictionaryAction } from "./selectionMenuState";
 
 const HIGHLIGHT_COLORS: Array<{
@@ -14,24 +14,26 @@ const HIGHLIGHT_COLORS: Array<{
   { id: "pink", bg: "#F48FB1", labelKey: "highlightPink" },
 ];
 
+const defaultTranslator = createTranslator("zh-CN");
+
 export function SelectionMenu({
   x,
   y,
-  t,
   onHighlight,
   onCopy,
   onNote,
   onLookup,
   selectedText,
+  t = defaultTranslator,
 }: {
   x: number;
   y: number;
-  t: ReturnType<typeof createTranslator>;
   onHighlight: (color: "yellow" | "green" | "blue" | "pink") => void;
   onCopy: () => void;
   onNote: () => void;
   onLookup?: (word: string) => void;
   selectedText?: string;
+  t?: ReturnType<typeof createTranslator>;
 }) {
   const canLookup = Boolean(onLookup) && shouldShowDictionaryAction(true, selectedText);
 

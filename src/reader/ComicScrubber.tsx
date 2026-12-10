@@ -1,6 +1,9 @@
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
 import { comicScrubberA11y, scrubberKeyNextIndex } from "./scrubberA11y";
+import { clampScrubberTooltipLeft } from "./selectionMenuState";
+
+const COMIC_PREVIEW_WIDTH = 124;
 
 /**
  * Page seek bar for comic/image readers (which have no chapter scrubber).
@@ -89,9 +92,16 @@ export function ComicScrubber({
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
   const fillPercent = (rtl ? 1 - fillRatio : fillRatio) * 100;
   const thumbUrl = hover && requestThumb ? requestThumb(hover.page) : undefined;
+  const trackWidth = trackRef.current?.clientWidth ?? 0;
+  const previewWidth = requestThumb ? COMIC_PREVIEW_WIDTH : 88;
+  const clampedHoverPercent = hover ? Math.max(6, Math.min(94, hover.x * 100)) : 50;
+  const previewLeftStyle = hover
+    ? trackWidth > 0
+      ? `${clampScrubberTooltipLeft(hover.x, trackWidth, previewWidth)}px`
+      : `${clampedHoverPercent}%`
+    : undefined;
   const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
   const brightnessPercent = Math.round(Math.max(0.4, Math.min(1, brightness)) * 100);
-  const clampedHoverPercent = hover ? Math.max(6, Math.min(94, hover.x * 100)) : 50;
 
   return (
     <footer className="comic-scrubber reader-bottom-rail" onFocusCapture={onFocusCapture}>
@@ -112,7 +122,7 @@ export function ComicScrubber({
           {hover && (
             <div
               className="comic-scrubber-preview"
-              style={{ left: `${clampedHoverPercent}%` }}
+              style={{ left: previewLeftStyle }}
               aria-hidden="true"
             >
               {requestThumb && (

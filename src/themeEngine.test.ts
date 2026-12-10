@@ -1,3 +1,7 @@
+/// <reference types="node" />
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyReaderTheme, computeFocusTokens, resolveSeed, resolveThemeTokens } from "./themeEngine";
 import {
@@ -26,6 +30,67 @@ function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
     },
     ...patch
   } as ReaderPreferences;
+}
+
+function createFakeRoot() {
+  const props = new Map<string, string>();
+  const root = {
+    dataset: {} as Record<string, string>,
+    style: {
+      setProperty(name: string, value: string) {
+        props.set(name, value);
+      }
+    }
+  };
+  return { root: root as unknown as HTMLElement, props };
+}
+
+const srcDir = path.dirname(fileURLToPath(import.meta.url));
+
+function collectFiles(dir: string, predicate: (filePath: string) => boolean): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectFiles(fullPath, predicate));
+    } else if (predicate(fullPath)) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function collectReferencedMdTokens(): string[] {
+  const cssFiles = collectFiles(path.join(srcDir, "styles"), (f) => f.endsWith(".css"));
+  const tsxFiles = collectFiles(srcDir, (f) => f.endsWith(".tsx"));
+  const tokens = new Set<string>();
+  const varRefRegex = /var\(\s*(--md-sys-color-[a-z0-9-]+)/g;
+
+  for (const file of [...cssFiles, ...tsxFiles]) {
+    const content = fs.readFileSync(file, "utf8");
+    for (const match of content.matchAll(varRefRegex)) {
+      tokens.add(match[1]);
+    }
+  }
+
+  return [...tokens].sort();
+}
+
+function extractStaticThemeTokens(baseCss: string, themeId: string): Map<string, string> {
+  const escapedId = themeId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const blockRegex = new RegExp(`:root\\[data-theme="${escapedId}"\\]\\s*\\{([^}]*)\\}`);
+  const match = baseCss.match(blockRegex);
+  if (!match) {
+    throw new Error(`Static theme block for "${themeId}" not found in src/styles/base.css`);
+  }
+  const tokens = new Map<string, string>();
+  for (const decl of match[1].matchAll(/(--md-sys-color-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    const value = decl[2].trim();
+    if (value) {
+      tokens.set(decl[1], value);
+    }
+  }
+  return tokens;
 }
 
 const ALL_THEMES: ThemeName[] = ["ramune", "seaside", "natsumatsuri", "google-night"];
@@ -80,6 +145,67 @@ describe("resolveSeed", () => {
   });
   it("uses the custom primary in custom mode when no override", () => {
     expect(resolveSeed(prefs({ themeSource: "custom", customColors: { primary: "#0a0b0c", secondary: "#fff", tertiary: "#fff", surface: "#fff" } }))).toBe("#0a0b0c");
+  });
+});
+
+describe("applyReaderTheme token contract", () => {
+  it("emits space-separated --md-sys-color-primary-rgb and all surface/text tokens in custom color mode", () => {
+    const { root, props } = createFakeRoot();
+    applyReaderTheme(
+      root,
+      prefs({
+        themeMode: "dark",
+        themeSource: "custom",
+        customColors: {
+          primary: "#102030",
+          secondary: "#405060",
+          tertiary: "#708090",
+          surface: "#121314"
+        }
+      }),
+      true
+    );
+
+    expect(props.get("--md-sys-color-primary")).toBe("#102030");
+    expect(props.get("--md-sys-color-primary-rgb")).toBe("16 32 48");
+    expect(props.get("--md-sys-color-surface")).toBe("#121314");
+    expect(props.get("--md-sys-color-on-surface")).toBeTruthy();
+    expect(props.get("--md-sys-color-on-surface-variant")).toBeTruthy();
+    expect(props.get("--md-sys-color-surface-container-lowest")).toBeTruthy();
+    expect(props.get("--md-sys-color-surface-container")).toBeTruthy();
+    expect(props.get("--md-sys-color-surface-container-high")).toBeTruthy();
+    expect(props.get("--md-sys-color-surface-container-highest")).toBeTruthy();
+  });
+
+  it("defines every --md-sys-color-* token referenced in src/styles/*.css and src/**/*.tsx", () => {
+    const referencedTokens = collectReferencedMdTokens();
+    expect(referencedTokens.length).toBeGreaterThan(0);
+
+    const runtimeCases: Array<{ label: string; preferences: ReaderPreferences; systemDark: boolean }> = [
+      { label: "preset light", preferences: prefs({ theme: "ramune", themeMode: "light", themeSource: "preset" }), systemDark: false },
+      { label: "preset dark", preferences: prefs({ theme: "google-night", themeMode: "dark", themeSource: "preset" }), systemDark: true },
+      { label: "custom dark", preferences: prefs({ theme: "ramune", themeMode: "dark", themeSource: "custom" }), systemDark: true }
+    ];
+
+    for (const { label, preferences, systemDark } of runtimeCases) {
+      const { root, props } = createFakeRoot();
+      applyReaderTheme(root, preferences, systemDark);
+      const missing = referencedTokens.filter((token) => !props.get(token)?.trim());
+      expect(missing, `applyReaderTheme (${label}) missing tokens`).toEqual([]);
+      expect(props.get("--md-sys-color-primary-rgb")).toMatch(/^\d+ \d+ \d+$/);
+    }
+
+    const baseCss = fs.readFileSync(path.join(srcDir, "styles/base.css"), "utf8");
+    expect(baseCss).toBeTruthy();
+    for (const themeId of ALL_THEMES) {
+      const definedTokens = extractStaticThemeTokens(baseCss, themeId);
+      const missing = referencedTokens.filter((token) => !definedTokens.has(token));
+      expect(missing, `base.css static block "${themeId}" missing tokens`).toEqual([]);
+      expect(
+        definedTokens.get("--md-sys-color-primary-rgb"),
+        `base.css static block "${themeId}" --md-sys-color-primary-rgb must be space-separated`
+      ).toMatch(/^\d+ \d+ \d+$/);
+    }
   });
 });
 

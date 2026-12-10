@@ -1,15 +1,19 @@
 import { ChevronRight } from "lucide-react";
 import * as React from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
+import { useDialogFocus } from "../components/useDialogFocus";
+import { contrastRatio } from "../designSystem";
 import { createTranslator, type TranslationKey } from "../i18n";
 import { PresetsRow } from "../onlineSources/PresetsRow";
 import { OnlineSourceManager } from "../onlineSources/OnlineSourceManager";
 import { readerFontStack } from "../reader/utils";
+import { deriveCustomColorsForMode, isDefaultCustomColors, resolveThemeTokens } from "../themeEngine";
 import { themeOptions } from "../themes";
 import { defaultCustomSource, parseSourcePack } from "./sourcePack";
 import { ChoiceList, CodeTextSetting, ColorSetting, RangeSetting, TextSetting, ToggleSetting } from "./SettingsControls";
-import { settingsPanelDialogAttributes, shouldCloseSettingsPanelOnKey } from "./settingsPanelA11y";
+import { settingsPanelDialogAttributes } from "./settingsPanelA11y";
 import type {
   OnlineSource,
   OnlineSourceKind,
@@ -52,6 +56,23 @@ export function SettingsPanel({
   onClose: () => void;
   onChange: (preferences: Partial<ReaderPreferences>) => void;
 }) {
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => setSystemPrefersDark(media.matches);
+    handleChange();
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
   const updateCustomColor = (key: keyof ThemeCustomColors, value: string) => {
     onChange({
       themeSource: "custom",
@@ -61,32 +82,63 @@ export function SettingsPanel({
       }
     });
   };
+
+  const handleThemeSourceChange = (nextSource: ReaderPreferences["themeSource"]) => {
+    if (
+      nextSource === "custom" &&
+      preferences.themeSource !== "custom" &&
+      isDefaultCustomColors(preferences.customColors)
+    ) {
+      onChange({
+        themeSource: "custom",
+        customColors: deriveCustomColorsForMode(preferences, systemPrefersDark)
+      });
+      return;
+    }
+    onChange({ themeSource: nextSource });
+  };
+
+  const resetCustomColorsToMode = () => {
+    onChange({
+      themeSource: "custom",
+      customColors: deriveCustomColorsForMode(
+        { ...preferences, themeSource: "preset" },
+        systemPrefersDark
+      )
+    });
+  };
+
+  const customPreview = React.useMemo(() => {
+    const { tokens } = resolveThemeTokens(
+      { ...preferences, themeSource: "custom" },
+      systemPrefersDark
+    );
+    const bodyContrast = contrastRatio(tokens.primaryInk, tokens.paperSurface);
+    const mutedContrast = contrastRatio(tokens.mutedInk, tokens.paperSurface);
+    const buttonContrast = contrastRatio(tokens.onAccent, tokens.accent);
+    const passesAA = bodyContrast >= 4.5 && mutedContrast >= 4.5 && buttonContrast >= 4.5;
+    return { tokens, passesAA };
+  }, [preferences, systemPrefersDark]);
   const [draftSourceName, setDraftSourceName] = useState("");
   const [draftSourceValue, setDraftSourceValue] = useState("");
   const [draftSourceKind, setDraftSourceKind] = useState<OnlineSourceKind>("url");
   const [sourcePackDraft, setSourcePackDraft] = useState("");
   const [sourcePackMessage, setSourcePackMessage] = useState("");
+  const [sourcePackIsError, setSourcePackIsError] = useState(false);
   const [sourceTestQuery, setSourceTestQuery] = useState("村上春树");
   const [sourceTestReport, setSourceTestReport] = useState<OnlineSourceTestReport | undefined>();
   const [sourceTestLoadingId, setSourceTestLoadingId] = useState<string | undefined>();
+  const panelRef = React.useRef<HTMLElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const dailyGoalId = useId();
+  const dailyGoalUnitId = useId();
 
-  React.useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (shouldCloseSettingsPanelOnKey(event.key, open)) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
+  useDialogFocus({
+    open,
+    containerRef: panelRef,
+    initialFocusRef: closeButtonRef,
+    onClose
+  });
 
   const updateSource = (sourceId: string, patch: Partial<OnlineSource>) => {
     onChange({
@@ -128,6 +180,7 @@ export function SettingsPanel({
     try {
       const importedSources = parseSourcePack(sourcePackDraft);
       if (!importedSources.length) {
+        setSourcePackIsError(true);
         setSourcePackMessage("没有识别到可导入的书源。");
         return;
       }
@@ -145,6 +198,7 @@ export function SettingsPanel({
       });
 
       if (!dedupedSources.length) {
+        setSourcePackIsError(true);
         setSourcePackMessage("这些书源已经存在。");
         return;
       }
@@ -153,8 +207,10 @@ export function SettingsPanel({
         onlineSources: [...preferences.onlineSources, ...dedupedSources]
       });
       setSourcePackDraft("");
+      setSourcePackIsError(false);
       setSourcePackMessage(`已导入 ${dedupedSources.length} 个书源。`);
     } catch {
+      setSourcePackIsError(true);
       setSourcePackMessage("JSON 格式不正确，请检查逗号、引号和括号。");
     }
   };
@@ -190,14 +246,14 @@ export function SettingsPanel({
 
   return (
     <>
-      <button
+      <div
         className={`settings-scrim ${open ? "open" : ""}`}
-        type="button"
-        tabIndex={open ? 0 : -1}
-        aria-hidden={!open}
+        aria-hidden="true"
         onClick={onClose}
       />
       <aside
+        id="settings-panel"
+        ref={panelRef}
         className={`settings-panel ${open ? "open" : ""}`}
         {...settingsPanelDialogAttributes(open, "settings-panel-title")}
       >
@@ -206,16 +262,16 @@ export function SettingsPanel({
           <p className="eyebrow">{t("appearance")}</p>
           <h2 id="settings-panel-title">{t("settings")}</h2>
         </div>
-        <button ref={closeButtonRef} className="icon-button pressable" onClick={onClose} aria-label={t("back")}>
+        <IconButton ref={closeButtonRef} className="icon-button pressable" onClick={onClose} label={t("back")}>
           <ChevronRight size={19} />
-        </button>
+        </IconButton>
       </div>
 
       <SettingSection label="外观" />
 
       {/* Apple 风格阅读器纸色预设 */}
-      <SettingGroup label="阅读纸色">
-        <div className="reader-preset-row">
+      <SettingGroup label={t("readerPaperPreset")}>
+        <div className="reader-preset-row" role="group" aria-label={t("readerPaperPreset")}>
           {(["default", "paper", "quiet", "gray", "night"] as const).map((preset) => {
             const colors: Record<string, { bg: string; label: string }> = {
               default: { bg: "var(--reader-bg)", label: "默认" },
@@ -225,14 +281,17 @@ export function SettingsPanel({
               night:   { bg: "#000000", label: "极夜" },
             };
             const { bg, label } = colors[preset];
+            const selected = preferences.readerColorPreset === preset;
             return (
               <button
                 key={preset}
-                className={`reader-preset-dot ${preferences.readerColorPreset === preset ? "active" : ""}`}
+                type="button"
+                className={`reader-preset-dot ${selected ? "active" : ""}`}
                 style={{ background: bg }}
                 title={label}
                 onClick={() => onChange({ readerColorPreset: preset })}
                 aria-label={label}
+                aria-pressed={selected}
               />
             );
           })}
@@ -250,9 +309,10 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("themeMode")}>
+      <SettingGroup label={t("themeMode")} headingId="setting-group-theme-mode">
         <SegmentedControl
           value={preferences.themeMode}
+          ariaLabelledBy="setting-group-theme-mode"
           options={[
             ["system", t("modeSystem")],
             ["light", t("modeLight")],
@@ -262,15 +322,16 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("themeSource")}>
+      <SettingGroup label={t("themeSource")} headingId="setting-group-theme-source">
         <SegmentedControl
           value={preferences.themeSource}
+          ariaLabelledBy="setting-group-theme-source"
           options={[
             ["preset", t("sourcePreset")],
             ["seed", t("sourceSeed")],
             ["custom", t("sourceCustom")]
           ]}
-          onChange={(themeSource) => onChange({ themeSource: themeSource as ReaderPreferences["themeSource"] })}
+          onChange={(themeSource) => handleThemeSourceChange(themeSource as ReaderPreferences["themeSource"])}
         />
       </SettingGroup>
 
@@ -283,27 +344,32 @@ export function SettingsPanel({
       </SettingGroup>
 
       <SettingGroup label={t("theme")}>
-        <div className="theme-grid">
-          {themeOptions.map((theme) => (
-            <button
-              key={theme.id}
-              className={`theme-option ${preferences.theme === theme.id ? "active" : ""}`}
-              onClick={() =>
-                onChange({
-                  theme: theme.id,
-                  themeSource: "preset",
-                  themeSeedColor: theme.seed
-                })
-              }
-            >
-              <span>
-                {theme.swatches.map((swatch) => (
-                  <i key={swatch} style={{ background: swatch }} />
-                ))}
-              </span>
-              {t(theme.id)}
-            </button>
-          ))}
+        <div className="theme-grid" role="group" aria-label={t("theme")}>
+          {themeOptions.map((theme) => {
+            const selected = preferences.theme === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                className={`theme-option ${selected ? "active" : ""}`}
+                aria-pressed={selected}
+                onClick={() =>
+                  onChange({
+                    theme: theme.id,
+                    themeSource: "preset",
+                    themeSeedColor: theme.seed
+                  })
+                }
+              >
+                <span aria-hidden="true">
+                  {theme.swatches.map((swatch) => (
+                    <i key={swatch} style={{ background: swatch }} />
+                  ))}
+                </span>
+                {t(theme.id)}
+              </button>
+            );
+          })}
         </div>
       </SettingGroup>
 
@@ -316,6 +382,51 @@ export function SettingsPanel({
       </SettingGroup>
 
       <SettingGroup label={t("customColors")}>
+        <div
+          className={`contrast-preview-card ${customPreview.tokens.isDark ? "is-dark" : "is-light"}`}
+          style={{
+            background: customPreview.tokens.paperSurface,
+            borderColor: customPreview.tokens.hairlineSeparator,
+            color: customPreview.tokens.primaryInk
+          }}
+        >
+          <div className="contrast-preview-head">
+            <div className="contrast-preview-copy">
+              <p className="contrast-preview-body" style={{ color: customPreview.tokens.primaryInk }}>
+                {t("contrastPreviewBody")}
+              </p>
+              <p className="contrast-preview-muted" style={{ color: customPreview.tokens.mutedInk }}>
+                {t("contrastPreviewMuted")}
+              </p>
+            </div>
+            <span className={`contrast-preview-badge ${customPreview.passesAA ? "pass" : "warn"}`}>
+              {t(customPreview.passesAA ? "contrastStatusPass" : "contrastStatusWarn")}
+            </span>
+          </div>
+          <div className="contrast-preview-actions">
+            <span
+              className="contrast-preview-cta"
+              style={{
+                background: customPreview.tokens.accent,
+                color: customPreview.tokens.onAccent
+              }}
+            >
+              {t("contrastPreviewButton")}
+            </span>
+            <button
+              type="button"
+              className="contrast-preview-reset pressable"
+              style={{
+                borderColor: customPreview.tokens.hairlineSeparator,
+                color: customPreview.tokens.mutedInk,
+                background: customPreview.tokens.elevatedOverlay
+              }}
+              onClick={resetCustomColorsToMode}
+            >
+              {t("resetCustomToMode")}
+            </button>
+          </div>
+        </div>
         <ColorSetting
           label={t("primaryColor")}
           value={preferences.customColors.primary}
@@ -338,9 +449,10 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("language")}>
+      <SettingGroup label={t("language")} headingId="setting-group-language">
         <SegmentedControl
           value={preferences.language}
+          ariaLabelledBy="setting-group-language"
           options={[
             ["zh-CN", t("zh")],
             ["ja-JP", t("ja")],
@@ -350,9 +462,10 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("motion")}>
+      <SettingGroup label={t("motion")} headingId="setting-group-motion">
         <SegmentedControl
           value={preferences.motion}
+          ariaLabelledBy="setting-group-motion"
           options={[
             ["full", t("fullMotion")],
             ["gentle", t("gentleMotion")],
@@ -369,9 +482,10 @@ export function SettingsPanel({
 
       <SettingSection label="翻页" />
 
-      <SettingGroup label={t("readerMode")}>
+      <SettingGroup label={t("readerMode")} headingId="setting-group-reader-mode">
         <SegmentedControl
           value={preferences.readerMode}
+          ariaLabelledBy="setting-group-reader-mode"
           options={[
             ["scroll", t("scroll")],
             ["paged", t("paged")]
@@ -380,16 +494,26 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label="翻页动效">
+      <SettingGroup label="翻页动效" headingId="setting-group-page-turn-style">
         <SegmentedControl
           value={preferences.pageTurnStyle ?? "slide"}
+          ariaLabelledBy="setting-group-page-turn-style"
           options={[["slide", "滑动"], ["fade", "淡入"], ["curl", "卷曲"], ["none", "无"]]}
           onChange={(v) => onChange({ pageTurnStyle: v as ReaderPreferences["pageTurnStyle"] })}
         />
       </SettingGroup>
 
+      <SettingGroup label="快捷键">
+        <ToggleSetting
+          label="启用单键快捷键（空格、I、[、]、,、.、?）"
+          checked={preferences.singleKeyShortcuts ?? true}
+          onChange={(singleKeyShortcuts) => onChange({ singleKeyShortcuts })}
+        />
+      </SettingGroup>
+
       <SettingGroup label="Reading feel">
         <ChoiceList
+          ariaLabel="Reading feel"
           value={preferences.pageTurnDistance ?? "normal"}
           options={[
             ["compact", "Compact"],
@@ -441,6 +565,7 @@ export function SettingsPanel({
 
       <OnlineSourceManager
         sources={preferences.onlineSources}
+        t={t}
         draftName={draftSourceName}
         draftValue={draftSourceValue}
         draftKind={draftSourceKind}
@@ -452,9 +577,11 @@ export function SettingsPanel({
         onSourceAdd={addSource}
         sourcePackDraft={sourcePackDraft}
         sourcePackMessage={sourcePackMessage}
+        sourcePackIsError={sourcePackIsError}
         onSourcePackDraftChange={(value) => {
           setSourcePackDraft(value);
           setSourcePackMessage("");
+          setSourcePackIsError(false);
         }}
         onSourcePackImport={importSourcePack}
         testQuery={sourceTestQuery}
@@ -468,6 +595,7 @@ export function SettingsPanel({
 
       <SettingGroup label={t("fontFamily")}>
         <ChoiceList
+          ariaLabel={t("fontFamily")}
           value={preferences.fontFamily}
           options={fontFamilyOptions.map((option): [string, string] => [option.id, t(option.label)])}
           onChange={(fontFamily) => onChange({ fontFamily: fontFamily as ReaderFontFamily })}
@@ -509,9 +637,10 @@ export function SettingsPanel({
         unit="px"
         onChange={(columnWidth) => onChange({ columnWidth })}
       />
-      <SettingGroup label="页边距">
+      <SettingGroup label="页边距" headingId="setting-group-page-margin">
         <SegmentedControl
           value={preferences.pageMargin}
+          ariaLabelledBy="setting-group-page-margin"
           options={[
             ["narrow", "紧凑"],
             ["normal", "标准"],
@@ -577,9 +706,10 @@ export function SettingsPanel({
         onChange={(autoAlign) => onChange({ autoAlign })}
       />
 
-      <SettingGroup label="漫画 / PDF 适配">
+      <SettingGroup label="漫画 / PDF 适配" headingId="setting-group-comic-fit">
         <SegmentedControl
           value={preferences.comicFit}
+          ariaLabelledBy="setting-group-comic-fit"
           options={[
             ["width", "宽"],
             ["height", "高"],
@@ -590,9 +720,10 @@ export function SettingsPanel({
           onChange={(comicFit) => onChange({ comicFit: comicFit as ReaderPreferences["comicFit"] })}
         />
       </SettingGroup>
-      <SettingGroup label="漫画布局">
+      <SettingGroup label="漫画布局" headingId="setting-group-comic-layout">
         <SegmentedControl
           value={preferences.comicLayout}
+          ariaLabelledBy="setting-group-comic-layout"
           options={[
             ["single", "单页"],
             ["double", "双页"],
@@ -607,6 +738,7 @@ export function SettingsPanel({
         />
 
         <ChoiceList
+          ariaLabel="Preload intensity"
           value={preferences.preloadIntensity ?? "balanced"}
           options={[
             ["low", "Low memory"],
@@ -618,9 +750,10 @@ export function SettingsPanel({
           }
         />
       </SettingGroup>
-      <SettingGroup label="阅读方向">
+      <SettingGroup label="阅读方向" headingId="setting-group-reading-direction">
         <SegmentedControl
           value={preferences.readingDirection}
+          ariaLabelledBy="setting-group-reading-direction"
           options={[
             ["ltr", "从左到右"],
             ["rtl", "从右到左（日漫）"]
@@ -635,9 +768,10 @@ export function SettingsPanel({
         checked={preferences.comicCoverSolo}
         onChange={(comicCoverSolo) => onChange({ comicCoverSolo })}
       />
-      <SettingGroup label="漫画夜间滤镜">
+      <SettingGroup label="漫画夜间滤镜" headingId="setting-group-comic-night-filter">
         <SegmentedControl
           value={preferences.comicNightFilter ?? "off"}
+          ariaLabelledBy="setting-group-comic-night-filter"
           options={[
             ["off", "关"],
             ["sepia", "暖色"],
@@ -659,9 +793,11 @@ export function SettingsPanel({
 
       <SettingGroup label={t("dailyGoal")}>
         <div className="setting-row">
-          <label className="setting-label">{t("dailyGoal")}</label>
+          <label htmlFor={dailyGoalId} className="setting-label">{t("dailyGoal")}</label>
           <div className="setting-control">
             <input
+              id={dailyGoalId}
+              aria-describedby={dailyGoalUnitId}
               type="number"
               className="setting-number-input"
               min={1}
@@ -672,7 +808,7 @@ export function SettingsPanel({
                 onChange({ dailyGoalMinutes: v });
               }}
             />
-            <span className="setting-unit">{t("minutesPerDay")}</span>
+            <span id={dailyGoalUnitId} className="setting-unit">{t("minutesPerDay")}</span>
           </div>
         </div>
       </SettingGroup>
@@ -738,10 +874,18 @@ export function SettingsPanel({
   );
 }
 
-function SettingGroup({ label, children }: { label: string; children: React.ReactNode }) {
+function SettingGroup({
+  label,
+  headingId,
+  children
+}: {
+  label: string;
+  headingId?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="setting-group">
-      <h3>{label}</h3>
+      <h3 id={headingId}>{label}</h3>
       {children}
     </section>
   );

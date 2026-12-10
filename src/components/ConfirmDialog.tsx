@@ -1,3 +1,6 @@
+import { useId } from "react";
+import { ModalDialog } from "./ModalDialog";
+
 export function ConfirmDialog({
   title,
   body,
@@ -15,16 +18,24 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const titleId = useId();
+  const bodyId = useId();
+
   return (
-    <div className="dialog-backdrop" onClick={onCancel}>
-      <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
-        <h3>{title}</h3>
-        <p>{body}</p>
+    <ModalDialog
+      role={danger ? "alertdialog" : "dialog"}
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={bodyId}
+      onClose={onCancel}
+    >
+      <div className="dialog-card">
+        <h3 id={titleId}>{title}</h3>
+        <p id={bodyId}>{body}</p>
         <div className="dialog-actions">
-          <button className="soft-button pressable" onClick={onCancel}>{cancelLabel}</button>
-          <button className={`primary-button pressable${danger ? " danger" : ""}`} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className="soft-button pressable" onClick={onCancel}>{cancelLabel}</button>
+          <button type="button" className={`primary-button pressable${danger ? " danger" : ""}`} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

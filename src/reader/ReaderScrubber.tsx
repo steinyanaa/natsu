@@ -9,6 +9,8 @@ interface ReaderScrubberProps {
   toc: TocItem[];
   onSeekChapter: (chapterId: string) => void;
   reduceMotion: boolean;
+  brightness?: number;
+  brightnessLabel?: string;
   onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }
 
@@ -45,6 +47,8 @@ export function ReaderScrubber({
   toc,
   onSeekChapter,
   reduceMotion,
+  brightness = 1,
+  brightnessLabel = "Brightness",
   onFocusCapture
 }: ReaderScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -176,87 +180,99 @@ export function ReaderScrubber({
   const activeChIdx = currentChIdx >= 0 ? currentChIdx : percentToChapterIndex(currentPercent, chapters.length);
   const activeChLabel = chapters[activeChIdx] ? getChapterLabel(chapters[activeChIdx], flatToc) : undefined;
   const sliderA11y = readerScrubberA11y(activeChIdx, chapters.length, currentPercent, activeChLabel);
+  const brightnessPercent = Math.round(Math.max(0.4, Math.min(1, brightness)) * 100);
 
   return (
-    <div className="reader-scrubber" onFocusCapture={onFocusCapture}>
-      <div
-        ref={trackRef}
-        className="reader-scrubber-track"
-        {...sliderA11y}
-        onKeyDown={handleKeyDown}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={() => {
-          if (!isDraggingRef.current) {
-            setHoverDotIndex(undefined);
-          }
-        }}
-        onPointerCancel={() => {
-          isDraggingRef.current = false;
-          setDragging(false);
-          setTooltip(undefined);
-        }}
-      >
-        {/* Filled portion */}
+    <footer className="reader-scrubber reader-bottom-rail" onFocusCapture={onFocusCapture}>
+      <div className="reader-bottom-rail-track-wrap">
         <div
-          className="reader-scrubber-fill"
-          aria-hidden="true"
-          style={{
-            width: `${fillPercent}%`,
-            transition: dragging || reduceMotion ? "none" : undefined
+          ref={trackRef}
+          className="reader-scrubber-track"
+          {...sliderA11y}
+          onKeyDown={handleKeyDown}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={() => {
+            if (!isDraggingRef.current) {
+              setHoverDotIndex(undefined);
+            }
           }}
-        />
-
-        {/* Chapter dots (decorative only; seeking handled on slider track coordinates) */}
-        {chapters.map((chapter, i) => {
-          const dotPercent = chapterIndexToPercent(i, chapters.length) * 100;
-          const isNear =
-            hoverDotIndex === undefined
-              ? false
-              : Math.abs(hoverDotIndex - i) <= 0;
-          return (
-            <div
-              key={chapter.id}
-              className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
-              style={{ left: `${dotPercent}%` }}
-              aria-hidden="true"
-            />
-          );
-        })}
-
-        {/* Drag handle */}
-        <div
-          className={`reader-scrubber-handle${dragging ? " dragging" : ""}`}
-          aria-hidden="true"
-          style={{
-            left: `${fillPercent}%`,
-            transition: dragging || reduceMotion ? "none" : undefined
+          onPointerCancel={() => {
+            isDraggingRef.current = false;
+            setDragging(false);
+            setTooltip(undefined);
           }}
-        />
-
-        {/* Tooltip — shown during drag or dot hover */}
-        {tooltip && (
+        >
+          {/* Filled portion */}
           <div
-            className="reader-scrubber-tooltip"
-            aria-hidden="true"
-            style={{ left: `${tooltip.x * 100}%` }}
-          >
-            {tooltip.label}
-          </div>
-        )}
-        {hoverDotIndex !== undefined && !dragging && chapters[hoverDotIndex] && (
-          <div
-            className="reader-scrubber-tooltip"
+            className="reader-scrubber-fill"
             aria-hidden="true"
             style={{
-              left: `${chapterIndexToPercent(hoverDotIndex, chapters.length) * 100}%`
+              width: `${fillPercent}%`,
+              transition: dragging || reduceMotion ? "none" : undefined
             }}
-          >
-            {getChapterLabel(chapters[hoverDotIndex], flatToc)}
-          </div>
-        )}
+          />
+
+          {/* Chapter dots (decorative only; seeking handled on slider track coordinates) */}
+          {chapters.map((chapter, i) => {
+            const dotPercent = chapterIndexToPercent(i, chapters.length) * 100;
+            const isNear =
+              hoverDotIndex === undefined
+                ? false
+                : Math.abs(hoverDotIndex - i) <= 0;
+            return (
+              <div
+                key={chapter.id}
+                className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
+                style={{ left: `${dotPercent}%` }}
+                aria-hidden="true"
+              />
+            );
+          })}
+
+          {/* Drag handle */}
+          <div
+            className={`reader-scrubber-handle${dragging ? " dragging" : ""}`}
+            aria-hidden="true"
+            style={{
+              left: `${fillPercent}%`,
+              transition: dragging || reduceMotion ? "none" : undefined
+            }}
+          />
+
+          {/* Tooltip — shown during drag or dot hover */}
+          {tooltip && (
+            <div
+              className="reader-scrubber-tooltip"
+              aria-hidden="true"
+              style={{ left: `${tooltip.x * 100}%` }}
+            >
+              {tooltip.label}
+            </div>
+          )}
+          {hoverDotIndex !== undefined && !dragging && chapters[hoverDotIndex] && (
+            <div
+              className="reader-scrubber-tooltip"
+              aria-hidden="true"
+              style={{
+                left: `${chapterIndexToPercent(hoverDotIndex, chapters.length) * 100}%`
+              }}
+            >
+              {getChapterLabel(chapters[hoverDotIndex], flatToc)}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+      <div className="reader-bottom-rail-status">
+        <span className="reader-bottom-rail-brightness">
+          {brightnessLabel} {brightnessPercent}%
+        </span>
+        <span className="reader-bottom-rail-divider" aria-hidden="true" />
+        <span className="reader-bottom-rail-counter">
+          {activeChIdx + 1} / {chapters.length}
+        </span>
+      </div>
+    </footer>
   );
 }

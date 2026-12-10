@@ -113,7 +113,14 @@ export function ReaderStage({
   if (book.format === "pdf") {
     return (
       <Suspense fallback={<LoadingState label={t("loading")} />}>
-        <PdfPane book={book} preferences={preferences} t={t} jumpRequest={jumpRequest} onProgress={onProgress} />
+        <PdfPane
+          book={book}
+          preferences={preferences}
+          t={t}
+          jumpRequest={jumpRequest}
+          onProgress={onProgress}
+          onRevealChrome={onRevealChrome}
+        />
       </Suspense>
     );
   }

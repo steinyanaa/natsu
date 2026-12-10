@@ -53,9 +53,19 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CLibUnrar",
+            path: "Sources/CLibUnrar",
+            publicHeadersPath: "include",
+            cSettings: [
+                .headerSearchPath("include"),
+                .unsafeFlags(["-std=c99"])
+            ]
+        ),
+        .target(
             name: "NatsuCore",
             dependencies: [
                 "CLibMobi",
+                "CLibUnrar",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             path: "Sources/NatsuCore",
@@ -80,6 +90,18 @@ let package = Package(
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             path: "Tests/NatsuCoreTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
+        .testTarget(
+            name: "NatsuReaderUITests",
+            dependencies: [
+                "NatsuReaderUI",
+                "NatsuCore",
+                .product(name: "ZIPFoundation", package: "ZIPFoundation")
+            ],
+            path: "Tests/NatsuReaderUITests",
             swiftSettings: [
                 .swiftLanguageMode(.v5)
             ]

@@ -143,7 +143,24 @@ export type TranslationKey =
   | "readerCrashed"
   | "retryReader"
   | "returnToLibrary"
-  | "pdfPageRenderFailed";
+  | "pdfPageRenderFailed"
+  | "selectionToolbar"
+  | "copy"
+  | "copySelectedText"
+  | "highlightColors"
+  | "highlightYellow"
+  | "highlightGreen"
+  | "highlightBlue"
+  | "highlightPink"
+  | "addNote"
+  | "lookupDictionary"
+  | "dictionary"
+  | "moreActions"
+  | "readAloud"
+  | "autoScroll"
+  | "pauseAutoScroll"
+  | "readingFocus"
+  | "shortcuts";
 
 const zh: Record<TranslationKey, string> = {
   appName: "Natsu",
@@ -289,6 +306,23 @@ const zh: Record<TranslationKey, string> = {
   retryReader: "重试当前书",
   returnToLibrary: "返回书架",
   pdfPageRenderFailed: "这一页暂时无法渲染",
+  selectionToolbar: "文本操作",
+  copy: "复制",
+  copySelectedText: "复制选中文本",
+  highlightColors: "高亮颜色",
+  highlightYellow: "黄色高亮",
+  highlightGreen: "绿色高亮",
+  highlightBlue: "蓝色高亮",
+  highlightPink: "粉色高亮",
+  addNote: "添加笔记",
+  lookupDictionary: "词典释义",
+  dictionary: "词典",
+  moreActions: "更多",
+  readAloud: "朗读本章",
+  autoScroll: "自动滚动",
+  pauseAutoScroll: "暂停自动滚动",
+  readingFocus: "阅读焦点",
+  shortcuts: "快捷键",
 };
 
 const ja: Record<TranslationKey, string> = {
@@ -435,6 +469,23 @@ const ja: Record<TranslationKey, string> = {
   retryReader: "この本を再試行",
   returnToLibrary: "本棚に戻る",
   pdfPageRenderFailed: "このページを表示できません",
+  selectionToolbar: "テキスト操作",
+  copy: "コピー",
+  copySelectedText: "選択テキストをコピー",
+  highlightColors: "ハイライト色",
+  highlightYellow: "黄色ハイライト",
+  highlightGreen: "緑色ハイライト",
+  highlightBlue: "青色ハイライト",
+  highlightPink: "ピンクハイライト",
+  addNote: "メモを追加",
+  lookupDictionary: "辞書で調べる",
+  dictionary: "辞書",
+  moreActions: "もっと見る",
+  readAloud: "この章を読み上げる",
+  autoScroll: "自動スクロール",
+  pauseAutoScroll: "自動スクロールを一時停止",
+  readingFocus: "リーディングフォーカス",
+  shortcuts: "ショートカット",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -581,6 +632,23 @@ const en: Record<TranslationKey, string> = {
   retryReader: "Retry this book",
   returnToLibrary: "Return to library",
   pdfPageRenderFailed: "This page could not be rendered",
+  selectionToolbar: "Text actions",
+  copy: "Copy",
+  copySelectedText: "Copy selected text",
+  highlightColors: "Highlight colors",
+  highlightYellow: "Yellow highlight",
+  highlightGreen: "Green highlight",
+  highlightBlue: "Blue highlight",
+  highlightPink: "Pink highlight",
+  addNote: "Add note",
+  lookupDictionary: "Look up in dictionary",
+  dictionary: "Dictionary",
+  moreActions: "More",
+  readAloud: "Read chapter aloud",
+  autoScroll: "Auto-scroll",
+  pauseAutoScroll: "Pause auto-scroll",
+  readingFocus: "Reading focus",
+  shortcuts: "Shortcuts",
 };
 
 const dictionaries = {

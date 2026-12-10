@@ -1,19 +1,28 @@
 import type * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DictionaryEntry } from "./dictionary";
 import { lookupWord } from "./dictionary";
 import { ExternalLink } from "lucide-react";
+import { clampDictionaryPopoverPosition, type AnchorRect } from "./selectionMenuState";
 
 interface DictionaryPopoverProps {
   word: string;
   x: number;
   y: number;
+  placement?: "above" | "below";
+  anchorRect?: AnchorRect;
   onClose: () => void;
 }
 
-export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProps) {
+export function DictionaryPopover({ word, x, y, placement = "above", anchorRect, onClose }: DictionaryPopoverProps) {
+  const popoverRef = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<DictionaryEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [position, setPosition] = useState({ x, y, placement });
+
+  useEffect(() => {
+    setPosition({ x, y, placement });
+  }, [x, y, placement]);
 
   useEffect(() => {
     setLoading(true);
@@ -24,6 +33,19 @@ export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProp
     });
   }, [word]);
 
+  useLayoutEffect(() => {
+    const el = popoverRef.current;
+    if (!el || !anchorRect) {
+      return;
+    }
+    const next = clampDictionaryPopoverPosition(
+      anchorRect,
+      { width: window.innerWidth, height: window.innerHeight },
+      { width: el.offsetWidth || 320, height: el.offsetHeight || 180 }
+    );
+    setPosition(next);
+  }, [anchorRect, loading, entries]);
+
   const openOnline = () => {
     const url = `https://www.google.com/search?q=${encodeURIComponent(word)}+meaning`;
     void window.readerApi?.openExternal(url);
@@ -32,8 +54,10 @@ export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProp
 
   return (
     <div
+      ref={popoverRef}
       className="dict-popover"
-      style={{ left: x, top: y }}
+      data-placement={position.placement}
+      style={{ left: position.x, top: position.y }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="dict-popover-word">{word}</div>

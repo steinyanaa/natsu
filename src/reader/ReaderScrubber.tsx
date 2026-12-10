@@ -1,6 +1,7 @@
 import type * as React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReaderProgress, TextChapter, TocItem } from "../types";
+import { clampScrubberTooltipLeft } from "./selectionMenuState";
 
 interface ReaderScrubberProps {
   progress: ReaderProgress;
@@ -45,10 +46,12 @@ export function ReaderScrubber({
   reduceMotion
 }: ReaderScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const [dragPercent, setDragPercent] = useState(0);
   const [hoverDotIndex, setHoverDotIndex] = useState<number | undefined>();
   const [tooltip, setTooltip] = useState<{ label: string; x: number } | undefined>();
+  const [tooltipWidth, setTooltipWidth] = useState(0);
   const dragStartPercentRef = useRef(0);
   const isDraggingRef = useRef(false);
 
@@ -163,12 +166,42 @@ export function ReaderScrubber({
     [chapters, currentPercent, onSeekChapter, progress.chapterId]
   );
 
+  const activeTooltip = tooltip
+    ? { label: tooltip.label, ratio: tooltip.x }
+    : hoverDotIndex !== undefined && !dragging && chapters[hoverDotIndex]
+      ? {
+          label: getChapterLabel(chapters[hoverDotIndex], flatToc),
+          ratio: chapterIndexToPercent(hoverDotIndex, chapters.length)
+        }
+      : undefined;
+
+  useLayoutEffect(() => {
+    const el = tooltipRef.current;
+    if (!el || !activeTooltip) {
+      return;
+    }
+    const nextWidth = el.offsetWidth;
+    if (nextWidth > 0 && nextWidth !== tooltipWidth) {
+      setTooltipWidth(nextWidth);
+    }
+  }, [activeTooltip?.label, tooltipWidth]);
+
   // Do not render for single-chapter books or page-based readers
   if (chapters.length <= 1 || progress.kind === "page") {
     return null;
   }
 
   const fillPercent = displayPercent * 100;
+  const trackWidth = trackRef.current?.clientWidth ?? 0;
+  const tooltipLeftStyle = activeTooltip
+    ? trackWidth > 0
+      ? `${clampScrubberTooltipLeft(
+          activeTooltip.ratio,
+          trackWidth,
+          tooltipWidth || Math.min(trackWidth, Math.max(80, activeTooltip.label.length * 10 + 24))
+        )}px`
+      : `${Math.max(0, Math.min(1, activeTooltip.ratio)) * 100}%`
+    : undefined;
 
   return (
     <div className="reader-scrubber">
@@ -233,22 +266,13 @@ export function ReaderScrubber({
         />
 
         {/* Tooltip — shown during drag or dot hover */}
-        {tooltip && (
+        {activeTooltip && (
           <div
+            ref={tooltipRef}
             className="reader-scrubber-tooltip"
-            style={{ left: `${tooltip.x * 100}%` }}
+            style={{ left: tooltipLeftStyle }}
           >
-            {tooltip.label}
-          </div>
-        )}
-        {hoverDotIndex !== undefined && !dragging && chapters[hoverDotIndex] && (
-          <div
-            className="reader-scrubber-tooltip"
-            style={{
-              left: `${chapterIndexToPercent(hoverDotIndex, chapters.length) * 100}%`
-            }}
-          >
-            {getChapterLabel(chapters[hoverDotIndex], flatToc)}
+            {activeTooltip.label}
           </div>
         )}
       </div>

@@ -1,5 +1,8 @@
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
+import { clampScrubberTooltipLeft } from "./selectionMenuState";
+
+const COMIC_PREVIEW_WIDTH = 124;
 
 /**
  * Page seek bar for comic/image readers (which have no chapter scrubber).
@@ -68,6 +71,12 @@ export function ComicScrubber({
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
   const fillPercent = (rtl ? 1 - fillRatio : fillRatio) * 100;
   const thumbUrl = hover ? requestThumb(hover.page) : undefined;
+  const trackWidth = trackRef.current?.clientWidth ?? 0;
+  const previewLeftStyle = hover
+    ? trackWidth > 0
+      ? `${clampScrubberTooltipLeft(hover.x, trackWidth, COMIC_PREVIEW_WIDTH)}px`
+      : `${hover.x * 100}%`
+    : undefined;
 
   return (
     <div className="comic-scrubber" aria-hidden>
@@ -83,7 +92,7 @@ export function ComicScrubber({
         <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} />
         <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} />
         {hover && (
-          <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }}>
+          <div className="comic-scrubber-preview" style={{ left: previewLeftStyle }}>
             <div className="comic-scrubber-thumb">
               {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
             </div>

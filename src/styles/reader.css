@@ -8,17 +8,16 @@
 }
 
 .reader-toolbar {
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   position: absolute;
   top: 12px;
   left: 18px;
   right: 18px;
-  z-index: 20;
-  padding: 12px 20px;
+  z-index: var(--z-chrome);
+  padding: 10px 18px;
   border: 1px solid var(--glass-line);
   border-radius: 28px;
-  overflow: hidden;
   background-color: var(--glass-tier-toolbar-bg);
   background-image: var(--glass-tier-toolbar-wash);
   backdrop-filter: var(--glass-tier-toolbar-blur);
@@ -31,6 +30,104 @@
     box-shadow 420ms var(--ease-soft);
   -webkit-app-region: drag;
   will-change: transform, opacity;
+}
+
+.reader-toolbar > * {
+  flex-shrink: 0;
+}
+
+.reader-toolbar-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-toolbar-overflow {
+  position: relative;
+  display: none;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+
+.toolbar-overflow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.toolbar-overflow-btn.active {
+  background: color-mix(in oklab, var(--reader-accent) 16%, var(--md-sys-color-surface));
+  color: var(--reader-accent);
+}
+
+.toolbar-overflow-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: var(--z-popover);
+  min-width: 176px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-line);
+  background-color: var(--glass-tier-sheet-bg);
+  background-image: var(--glass-tier-sheet-wash);
+  backdrop-filter: var(--glass-tier-sheet-blur);
+  box-shadow: var(--glass-specular-rim), 0 16px 40px rgb(0 0 0 / 22%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: selection-menu-appear 140ms var(--ease-soft) both;
+}
+
+.toolbar-overflow-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface, var(--reader-ink));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-soft), color var(--motion-fast) var(--ease-soft);
+}
+
+.toolbar-overflow-item:hover:not(:disabled),
+.toolbar-overflow-item:focus-visible:not(:disabled) {
+  background: color-mix(in oklab, var(--reader-accent) 12%, transparent);
+}
+
+.toolbar-overflow-item.active {
+  color: var(--reader-accent);
+  background: color-mix(in oklab, var(--reader-accent) 12%, transparent);
+}
+
+.toolbar-overflow-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.toolbar-overflow-focus-icon {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+
+.toolbar-overflow-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: color-mix(in oklab, var(--md-sys-color-outline-variant) 70%, transparent);
 }
 
 .reader-shell.controls-hidden .reader-toolbar {
@@ -65,7 +162,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 0;
 }
 
 .reader-title strong {
@@ -344,11 +441,25 @@
   flex-basis: 30px;
 }
 
-.reader-toast {
+.reader-bottom-stack {
   position: fixed;
   left: 50%;
-  bottom: 26px;
-  z-index: 40;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: var(--z-floating);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, calc(100% - 32px));
+  pointer-events: none;
+}
+
+.reader-bottom-stack > * {
+  pointer-events: auto;
+}
+
+.reader-toast {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -359,7 +470,6 @@
   box-shadow: var(--shadow-tight);
   font-size: 13px;
   font-weight: 900;
-  transform: translateX(-50%);
   animation: toast-pop 1600ms var(--ease-drop) both;
 }
 
@@ -382,6 +492,7 @@
 }
 
 .epub-note-overlay {
+  z-index: var(--z-reader-controls);
   width: min(420px, calc(100vw - 32px));
   min-width: min(320px, calc(100vw - 32px));
   max-height: min(360px, calc(100vh - 32px));
@@ -461,9 +572,9 @@
 }
 
 @keyframes toast-pop {
-  0% { opacity: 0; transform: translate(-50%, 12px) scale(.94); }
-  18%, 82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, 8px) scale(.98); }
+  0% { opacity: 0; transform: translateY(12px) scale(.94); }
+  18%, 82% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(8px) scale(.98); }
 }
 
 /* 左栏注释列表面板 */
@@ -473,7 +584,7 @@
   top: 0;
   bottom: 0;
   width: min(340px, 86vw);
-  z-index: 6;
+  z-index: var(--z-reader-controls);
   display: flex;
   flex-direction: column;
   padding: 92px 0 0;
@@ -1104,7 +1215,7 @@
 .floating-pager,
 .media-controls {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-reader-controls);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1211,7 +1322,7 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   pointer-events: none;
   opacity: 0;
-  z-index: 6;
+  z-index: var(--z-reader-controls);
   transition: opacity 0.28s ease, transform 0.28s ease;
 }
 
@@ -1316,7 +1427,7 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.22s ease;
-  z-index: 7;
+  z-index: var(--z-reader-controls);
 }
 
 .reader-shell.controls-visible .comic-scrubber {
@@ -1636,6 +1747,24 @@
   justify-content: center;
 }
 
+@media (max-width: 1280px) {
+  .reader-session-time {
+    display: none;
+  }
+}
+
+@media (max-width: 1160px) {
+  .reader-chapter-eta {
+    display: none;
+  }
+}
+
+@media (max-width: 1060px) {
+  .reader-chapter-pos {
+    display: none;
+  }
+}
+
 @media (max-width: 980px) {
   .app-shell {
     grid-template-columns: 76px minmax(0, 1fr);
@@ -1658,6 +1787,48 @@
   .header-actions {
     width: 100%;
     min-width: 0;
+  }
+
+  .reader-toolbar {
+    left: 12px;
+    right: 12px;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .reader-progress {
+    width: auto;
+    min-width: 56px;
+    padding: 0 10px;
+  }
+
+  .reader-toolbar-secondary {
+    display: none;
+  }
+
+  .reader-toolbar-overflow {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 720px) {
+  .reader-toolbar {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .reader-toolbar .format-chip {
+    display: none;
+  }
+
+  .reader-toolbar .toolbar-overflow-label {
+    display: none;
+  }
+
+  .reader-toolbar .toolbar-overflow-btn {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
   }
 }
 
@@ -1818,11 +1989,11 @@
 
 /* ── 亮度遮罩 ── */
 .reader-brightness-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background: #000;
   pointer-events: none;
-  z-index: 50;
+  z-index: var(--z-brightness);
 }
 
 /* ── 沉浸模式 ── */
@@ -1843,7 +2014,7 @@
   position: fixed;
   top: 80px;
   right: 24px;
-  z-index: 80;
+  z-index: var(--z-popover);
   width: 280px;
   padding: 14px 16px 12px;
   border-radius: 14px;
@@ -1960,7 +2131,7 @@
 /* ── 选词菜单 ── */
 .selection-menu {
   position: fixed;
-  z-index: 100;
+  z-index: var(--z-popover);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1986,6 +2157,9 @@
   justify-content: center;
   width: 40px;
   height: 40px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   border-radius: 12px;
   color: var(--md-sys-color-on-surface);
   transition: background var(--motion-fast) var(--ease-soft);
@@ -2003,8 +2177,10 @@
 .selection-color-dot {
   width: 36px;
   height: 36px;
+  padding: 0;
   border-radius: 50%;
   border: 2px solid transparent;
+  cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-spring),
               border-color var(--motion-fast) var(--ease-soft);
 }
@@ -2084,7 +2260,7 @@
 .search-panel-overlay {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: var(--z-modal);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -2184,11 +2360,6 @@
 
 /* ── TTS 朗读条 ── */
 .tts-bar {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 60;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2204,8 +2375,8 @@
 }
 
 @keyframes tts-bar-appear {
-  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
-  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .tts-play-btn {
@@ -2255,7 +2426,7 @@
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: var(--z-modal);
   background: rgb(0 0 0 / 40%);
   display: flex;
   align-items: center;
@@ -2368,7 +2539,7 @@
 .drop-overlay {
   position: fixed;
   inset: 0;
-  z-index: 800;
+  z-index: var(--z-drop);
   background: rgb(var(--md-sys-color-primary-rgb, 21 101 192) / 18%);
   border: 3px dashed var(--md-sys-color-primary, #1565c0);
   border-radius: var(--radius-lg);

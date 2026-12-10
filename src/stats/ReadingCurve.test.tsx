@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi, afterEach } from "vitest";
+import { createTranslator } from "../i18n";
 import { ReadingCurve } from "./ReadingCurve";
 
 afterEach(() => {
@@ -7,9 +8,10 @@ afterEach(() => {
 });
 
 describe("ReadingCurve markup", () => {
-  it("renders only polygon and non-scaling polyline inside SVG and HTML date labels below", () => {
+  it("renders non-scaling polyline without SVG text and aligned HTML date labels below", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 9, 12, 0, 0));
+    const t = createTranslator("zh-CN");
 
     const html = renderToStaticMarkup(
       <ReadingCurve
@@ -17,6 +19,8 @@ describe("ReadingCurve markup", () => {
           { date: "2026-12-08", minutes: 20 },
           { date: "2026-12-09", minutes: 45 },
         ]}
+        t={t}
+        language="zh-CN"
       />
     );
 
@@ -24,13 +28,13 @@ describe("ReadingCurve markup", () => {
     expect(svgMatch).not.toBeNull();
     const svgMarkup = svgMatch![0];
 
-    expect(svgMarkup).toContain('preserveAspectRatio="none"');
+    expect(svgMarkup).not.toContain("preserveAspectRatio");
     expect(svgMarkup).toContain("<polygon");
     expect(svgMarkup).toContain("<polyline");
     expect(svgMarkup).toContain('vector-effect="non-scaling-stroke"');
     expect(svgMarkup).not.toContain("<text");
 
-    const axisMatch = html.match(/<div class="reading-curve-axis"[\s\S]*?<\/div>/);
+    const axisMatch = html.match(/<div class="reading-curve-xaxis"[\s\S]*?<\/div>/);
     expect(axisMatch).not.toBeNull();
     const axisMarkup = axisMatch![0];
 

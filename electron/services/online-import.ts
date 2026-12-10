@@ -101,7 +101,7 @@ function headersToLoadOptions(headers: Headers): { userAgent?: string; extraHead
   };
 }
 
-async function importOnlineBuffer(
+export async function importOnlineBuffer(
   book: OnlineBookResult,
   downloadUrl: string,
   format: BookFormat,
@@ -121,6 +121,13 @@ async function importOnlineBuffer(
   const storedPath = path.join(libraryDir, storedFileName);
   await fs.writeFile(storedPath, buffer);
 
+  const latestBooks = getStore().get("books", []);
+  const latestDuplicate = latestBooks.find((item) => item.hash === hash);
+
+  if (latestDuplicate) {
+    return bookToClient(latestDuplicate);
+  }
+
   const now = new Date().toISOString();
   const title = book.title?.trim() || titleFromUrl(downloadUrl);
   const record: BookRecord = {
@@ -139,7 +146,7 @@ async function importOnlineBuffer(
     coverSeed: seedFromHash(hash)
   };
 
-  getStore().set("books", [record, ...books]);
+  getStore().set("books", [record, ...latestBooks]);
   return bookToClient(record);
 }
 

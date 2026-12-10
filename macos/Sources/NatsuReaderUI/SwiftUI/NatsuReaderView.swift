@@ -18,6 +18,7 @@ public struct NatsuReaderView: View {
     @State private var noteOverlay: NoteOverlay?
     @State private var pinnedNotes: [PinnedNote] = []
     @State private var pdfManualScale: Double = 1.05
+    @State private var comicManualScale: Double = 1.0
     @State private var currentProgressLabel: String = "0%"
 
     public init(
@@ -50,6 +51,7 @@ public struct NatsuReaderView: View {
                 isMangaEpub: isMangaEpub,
                 preferences: $preferences,
                 pdfManualScale: $pdfManualScale,
+                comicManualScale: $comicManualScale,
                 showToc: $showToc,
                 progressLabel: currentProgressLabel
             )
@@ -108,6 +110,18 @@ public struct NatsuReaderView: View {
                 "Unable to Open Book",
                 systemImage: "exclamationmark.triangle",
                 description: Text(loadError)
+            )
+        } else if format.category == .comic {
+            ComicReaderView(
+                fileURL: fileURL,
+                format: format,
+                preferences: preferences,
+                manualScale: $comicManualScale,
+                initialProgress: savedProgress,
+                onProgress: { progress in
+                    currentProgressLabel = progress.label ?? "\(Int(round(progress.percent * 100)))%"
+                    onProgress(progress)
+                }
             )
         } else if format == .pdf {
             PdfReaderView(
@@ -176,7 +190,7 @@ public struct NatsuReaderView: View {
         noteOverlay = nil
         pinnedNotes = []
 
-        guard format != .pdf else { return }
+        guard format != .pdf && format.category != .comic else { return }
 
         do {
             switch format {

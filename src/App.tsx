@@ -12,8 +12,9 @@ import {
   X
 } from "lucide-react";
 import type * as React from "react";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createTranslator } from "./i18n";
+import { computeRailScrollFade, type RailScrollFadeState } from "./app/railScrollFade";
 
 import { OpenBookTransition } from "./reader/OpenBookTransition";
 import { SegmentedControl } from "./components/SegmentedControl";
@@ -192,6 +193,34 @@ export function App() {
     toggleBookInCollection,
     batchRemoveBooks: batchRemoveBooksHook
   } = useLibrary();
+
+  const railCollectionsRef = useRef<HTMLDivElement | null>(null);
+  const [railFade, setRailFade] = useState<RailScrollFadeState>({
+    fadeTop: false,
+    fadeBottom: false
+  });
+
+  const syncRailFade = useCallback(() => {
+    const el = railCollectionsRef.current;
+    if (!el) return;
+    const next = computeRailScrollFade({
+      scrollTop: el.scrollTop,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight
+    });
+    setRailFade((prev) =>
+      prev.fadeTop === next.fadeTop && prev.fadeBottom === next.fadeBottom ? prev : next
+    );
+  }, []);
+
+  useEffect(() => {
+    syncRailFade();
+    const el = railCollectionsRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncRailFade);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [collections.length, syncRailFade]);
 
   const { activeBook, setActiveBook, openingCoverRect, setOpeningCoverRect, openBook: openBookHook } =
     useReaderNavigation(preferences);
@@ -449,79 +478,88 @@ export function App() {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <svg className="gooey-filter" aria-hidden="true">
-        <filter id="gooey">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
-          <feColorMatrix
-            in="blur"
-            mode="matrix"
-            values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 20 -9"
-            result="gooey"
-          />
-          <feComposite in="SourceGraphic" in2="gooey" operator="atop" />
-        </filter>
-      </svg>
-
       <aside className="side-rail" aria-label={t("library")}>
-        <div className="brand-mark" aria-hidden="true">
-          夏
-        </div>
-        <div className="rail-rule" aria-hidden="true" />
-        <button
-          className={`rail-item ${section === "library" && !activeCollectionId ? "active" : ""}`}
-          title={t("library")}
-          onClick={() => { setSection("library"); setActiveCollectionId(null); }}
-        >
-          <Library size={21} />
-          <span>{t("library")}</span>
-        </button>
-        <button
-          className={`rail-item ${section === "recent" ? "active" : ""}`}
-          title={t("recent")}
-          onClick={() => { setSection("recent"); setActiveCollectionId(null); }}
-        >
-          <BookOpen size={21} />
-          <span>{t("recent")}</span>
-        </button>
-        <button
-          className={`rail-item ${section === "stats" ? "active" : ""}`}
-          title={t("stats")}
-          onClick={() => { setSection("stats"); setActiveCollectionId(null); }}
-        >
-          <BarChart3 size={21} />
-          <span>{t("stats")}</span>
-        </button>
-        {collections.length > 0 && <div className="rail-rule" aria-hidden="true" />}
-        {collections.map((col) => (
+        <div className="rail-top">
+          <div className="brand-mark" aria-hidden="true">
+            夏
+          </div>
+          <div className="rail-rule" aria-hidden="true" />
           <button
-            key={col.id}
-            className={`rail-item rail-item-collection ${activeCollectionId === col.id ? "active" : ""}`}
-            title={col.name}
-            onClick={() => { setActiveCollectionId(col.id); setSection("library"); }}
+            type="button"
+            className={`rail-item ${section === "library" && !activeCollectionId ? "active" : ""}`}
+            title={t("library")}
+            onClick={() => { setSection("library"); setActiveCollectionId(null); }}
           >
-            <FolderOpen size={21} />
-            <span>{col.name}</span>
+            <Library size={21} />
+            <span>{t("library")}</span>
           </button>
-        ))}
-        <button
-          className="rail-item rail-item-add-col"
-          title={t("newCollection")}
-          onClick={() => setNewColMode(true)}
+          <button
+            type="button"
+            className={`rail-item ${section === "recent" ? "active" : ""}`}
+            title={t("recent")}
+            onClick={() => { setSection("recent"); setActiveCollectionId(null); }}
+          >
+            <BookOpen size={21} />
+            <span>{t("recent")}</span>
+          </button>
+          <button
+            type="button"
+            className={`rail-item ${section === "stats" ? "active" : ""}`}
+            title={t("stats")}
+            onClick={() => { setSection("stats"); setActiveCollectionId(null); }}
+          >
+            <BarChart3 size={21} />
+            <span>{t("stats")}</span>
+          </button>
+        </div>
+
+        {collections.length > 0 && <div className="rail-rule rail-zone-rule" aria-hidden="true" />}
+
+        <div
+          ref={railCollectionsRef}
+          className="rail-collections"
+          data-fade-top={railFade.fadeTop ? "true" : "false"}
+          data-fade-bottom={railFade.fadeBottom ? "true" : "false"}
+          onScroll={syncRailFade}
+          aria-label={t("collections")}
         >
-          <Plus size={18} />
-          <span>{t("newCollection")}</span>
-        </button>
-        <div className="rail-spacer" aria-hidden="true" />
-        <button
-          className="rail-item rail-item-bottom"
-          title={t("settings")}
-          onPointerEnter={() => void loadSettingsPanel()}
-          onFocus={() => void loadSettingsPanel()}
-          onClick={toggleSettings}
-        >
-          <Settings size={21} />
-          <span>{t("settings")}</span>
-        </button>
+          {collections.map((col) => (
+            <button
+              type="button"
+              key={col.id}
+              className={`rail-item rail-item-collection ${activeCollectionId === col.id ? "active" : ""}`}
+              title={col.name}
+              onClick={() => { setActiveCollectionId(col.id); setSection("library"); }}
+            >
+              <FolderOpen size={21} />
+              <span>{col.name}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="rail-footer">
+          <div className="rail-rule rail-zone-rule" aria-hidden="true" />
+          <button
+            type="button"
+            className="rail-item rail-item-add-col"
+            title={t("newCollection")}
+            onClick={() => setNewColMode(true)}
+          >
+            <Plus size={18} />
+            <span>{t("newCollection")}</span>
+          </button>
+          <button
+            type="button"
+            className="rail-item rail-item-bottom"
+            title={t("settings")}
+            onPointerEnter={() => void loadSettingsPanel()}
+            onFocus={() => void loadSettingsPanel()}
+            onClick={toggleSettings}
+          >
+            <Settings size={21} />
+            <span>{t("settings")}</span>
+          </button>
+        </div>
       </aside>
 
       <section className="library-view">

@@ -3,6 +3,7 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMiniDom, MiniEvent, type MiniDomEnv } from "../test/miniDom";
+import { resolveThemeTokens } from "../themeEngine";
 import type { BookRecord, ReaderPreferences } from "../types";
 
 const bookTileRenderSpy = vi.fn();
@@ -16,40 +17,6 @@ vi.mock("lucide-react", async () => {
     }
   };
 });
-
-// Mock @material/material-color-utilities which has a broken internal import in Node test env
-vi.mock("@material/material-color-utilities", () => ({
-  argbFromHex: (hex: string) => parseInt(hex.replace("#", ""), 16),
-  hexFromArgb: (argb: number) => "#" + argb.toString(16).padStart(6, "0"),
-  themeFromSourceColor: (argb: number) => ({
-    schemes: {
-      light: {
-        primary: argb,
-        secondary: 0x222222,
-        tertiary: 0x333333,
-        surface: 0xffffff,
-        background: 0xffffff,
-        onSurface: 0x111111,
-        onPrimary: 0xffffff,
-        outlineVariant: 0xcccccc,
-        onSurfaceVariant: 0x555555
-      },
-      dark: {
-        primary: argb,
-        secondary: 0x888888,
-        tertiary: 0x999999,
-        surface: 0x121212,
-        background: 0x121212,
-        onSurface: 0xeeeeee,
-        onPrimary: 0x000000,
-        outlineVariant: 0x444444,
-        onSurfaceVariant: 0xaaaaaa
-      }
-    },
-    palettes: { neutral: { tone: (t: number) => (t < 50 ? 0x1e1e1e : 0xf0f0f0) } }
-  }),
-  sourceColorFromImage: async () => 0xabcdef
-}));
 
 const applyReaderThemeSpy = vi.fn();
 vi.mock("../themeEngine", async () => {
@@ -641,8 +608,10 @@ describe("Cover batching, cover-theme narrowing, and BookShelf tile memoization"
       expect(extractSeedFromImageSpy).toHaveBeenCalledTimes(1);
       expect(applyReaderThemeSpy).toHaveBeenCalledTimes(1);
       // 4th arg to applyReaderTheme should be the extracted seed
-      expect(applyReaderThemeSpy.mock.calls[0][3]).toBe("#ff6600");
-      expect(dom.document.documentElement.style.getPropertyValue("--md-sys-color-primary")).toBe("#ff6600");
+      const [, appliedPrefs, appliedDark, appliedSeed] = applyReaderThemeSpy.mock.calls[0];
+      expect(appliedSeed).toBe("#ff6600");
+      const expectedPrimary = resolveThemeTokens(appliedPrefs, appliedDark, "#ff6600").tokens.accent;
+      expect(dom.document.documentElement.style.getPropertyValue("--md-sys-color-primary")).toBe(expectedPrimary);
 
       // System dark-mode toggle should re-apply cover theme with dark mode
       applyReaderThemeSpy.mockClear();

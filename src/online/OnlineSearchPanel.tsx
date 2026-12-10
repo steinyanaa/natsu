@@ -1,5 +1,7 @@
 import { Download, ExternalLink, Search, X } from "lucide-react";
 import { useState } from "react";
+import { IconButton } from "../components/IconButton";
+import { SearchInput } from "../components/SearchInput";
 import type { OnlineBookResult, OnlineSource } from "../types";
 
 export function OnlineResultCover({ book }: { book: OnlineBookResult }) {
@@ -59,20 +61,18 @@ export function OnlineSearchPanel({
           <p className="eyebrow">Online Source</p>
           <h2>{sourceName}</h2>
         </div>
-        <button className="icon-button pressable" onClick={onClose} aria-label="关闭在线搜索">
+        <IconButton className="icon-button pressable" onClick={onClose} label="关闭在线搜索">
           <X size={18} />
-        </button>
+        </IconButton>
       </div>
       <div className="online-search-row">
-        <div className="search-box">
-          <Search size={18} />
-          <input
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") onSearch(); }}
-            placeholder="在线搜索书名或作者"
-          />
-        </div>
+        <SearchInput
+          value={query}
+          onChange={onQueryChange}
+          onKeyDown={(event) => { if (event.key === "Enter") onSearch(); }}
+          label="在线搜索书名或作者"
+          placeholder="在线搜索书名或作者"
+        />
         <button className="primary-button pressable stretch-button" disabled={loading || !query.trim()} onClick={onSearch}>
           <Search size={17} />
           <span>{loading ? "搜索中" : "搜索"}</span>
@@ -125,20 +125,18 @@ export function OnlineSearchPanelV2({
           <p className="eyebrow">Online Source</p>
           <h2>{sourceName}</h2>
         </div>
-        <button className="icon-button pressable" onClick={onClose} aria-label="Close online search">
+        <IconButton className="icon-button pressable" onClick={onClose} label="Close online search">
           <X size={18} />
-        </button>
+        </IconButton>
       </div>
       <div className="online-search-row">
-        <div className="search-box">
-          <Search size={18} />
-          <input
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") onSearch(); }}
-            placeholder="Search title or author"
-          />
-        </div>
+        <SearchInput
+          value={query}
+          onChange={onQueryChange}
+          onKeyDown={(event) => { if (event.key === "Enter") onSearch(); }}
+          label="Search title or author"
+          placeholder="Search title or author"
+        />
         <button className="primary-button pressable stretch-button" disabled={loading || !query.trim()} onClick={onSearch}>
           <Search size={17} />
           <span>{loading ? "Searching" : "Search"}</span>
@@ -205,20 +203,18 @@ export function OnlineSearchPanelManaged({
           <p className="eyebrow">Online Sources</p>
           <h2>{sourceName}</h2>
         </div>
-        <button className="icon-button pressable" onClick={onClose} aria-label="Close online search">
+        <IconButton className="icon-button pressable" onClick={onClose} label="Close online search">
           <X size={18} />
-        </button>
+        </IconButton>
       </div>
       <div className="online-search-row">
-        <div className="search-box">
-          <Search size={18} />
-          <input
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") onSearch(); }}
-            placeholder="Search title or author"
-          />
-        </div>
+        <SearchInput
+          value={query}
+          onChange={onQueryChange}
+          onKeyDown={(event) => { if (event.key === "Enter") onSearch(); }}
+          label="Search title or author"
+          placeholder="Search title or author"
+        />
         <button className="primary-button pressable stretch-button" disabled={loading || !query.trim()} onClick={onSearch}>
           <Search size={17} />
           <span>{loading ? "Searching" : "Search"}</span>

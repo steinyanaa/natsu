@@ -82,6 +82,13 @@ export async function importOneBook(filePath: string): Promise<ClientBookRecord 
 
   await fs.copyFile(filePath, storedPath);
 
+  const latestBooks = getStore().get("books", []);
+  const latestDuplicate = latestBooks.find((item) => item.hash === hash);
+
+  if (latestDuplicate) {
+    return bookToClient(latestDuplicate);
+  }
+
   const now = new Date().toISOString();
   const book: BookRecord = {
     id,
@@ -97,7 +104,7 @@ export async function importOneBook(filePath: string): Promise<ClientBookRecord 
     coverSeed: seedFromHash(hash)
   };
 
-  getStore().set("books", [book, ...books]);
+  getStore().set("books", [book, ...latestBooks]);
   await clearOrphan(storedPath);
 
   return bookToClient(book);

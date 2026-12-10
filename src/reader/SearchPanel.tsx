@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type * as React from "react";
+import { ModalDialog } from "../components/ModalDialog";
 import type { ParsedTextDocument } from "../types";
 import { activeSearchResultId, searchResultCountLabel, searchResultOptionId } from "./searchPanelA11y";
 import { createSearchWorkerCode, type SearchResult } from "./searchChapters";
@@ -36,10 +37,7 @@ export function SearchPanel({
   const searchIdRef = useRef(0);
 
   useEffect(() => {
-    if (open) {
-      const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 50);
-      return () => window.clearTimeout(focusTimer);
-    } else {
+    if (!open) {
       window.clearTimeout(searchTimerRef.current);
       searchIdRef.current += 1;
       setQuery("");
@@ -111,16 +109,16 @@ export function SearchPanel({
   if (!open) return null;
 
   return (
-    <div className="search-panel-overlay" onClick={onClose}>
-      <div
-        className="search-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="全书搜索"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalDialog
+      open={open}
+      dialogClassName="search-panel-overlay"
+      ariaLabel="全书搜索"
+      initialFocusRef={inputRef}
+      onClose={onClose}
+    >
+      <div className="search-panel">
         <div className="search-panel-input-row">
-          <Search size={16} className="search-icon" />
+          <Search size={16} className="search-icon" aria-hidden="true" />
           <input
             ref={inputRef}
             className="search-panel-input"
@@ -179,6 +177,6 @@ export function SearchPanel({
           </div>
         )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }

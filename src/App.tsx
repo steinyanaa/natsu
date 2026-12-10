@@ -255,11 +255,12 @@ export function App() {
   useApplyPreferences(preferences);
   useEveningMode(preferences);
 
+  const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
+
   useEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     let cancelled = false;
-    const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
 
     const apply = async () => {
       if (preferences.coverTheme && activeBook && activeCoverUrl) {
@@ -279,7 +280,7 @@ export function App() {
       cancelled = true;
       media.removeEventListener("change", apply);
     };
-  }, [activeBook, coverUrls, preferences]);
+  }, [activeBook, activeCoverUrl, preferences]);
 
   const t = useMemo(() => createTranslator(preferences.language), [preferences.language]);
   const recentBook = useMemo(
@@ -340,6 +341,16 @@ export function App() {
       setBooks((current) => current.map((item) => (item.id === opened.id ? opened : item)));
     });
   }, [openBookHook, setBooks]);
+
+  const handleSelectBook = useCallback((id: string, ctrl: boolean) => {
+    if (ctrl) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+      });
+    }
+  }, []);
 
   // 弹确认框
   const removeBook = useCallback((book: BookRecord) => {
@@ -661,15 +672,7 @@ export function App() {
             onOpen={openBook}
             onRemove={removeBook}
             onEdit={setEditBook}
-            onSelect={(id, ctrl) => {
-              if (ctrl) {
-                setSelectedIds((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(id)) next.delete(id); else next.add(id);
-                  return next;
-                });
-              }
-            }}
+            onSelect={handleSelectBook}
             onToggleCollection={toggleBookInCollection}
             onRefetchCover={refetchCover}
             fetchingCoverIds={fetchingCoverIds}

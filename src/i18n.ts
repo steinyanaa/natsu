@@ -144,7 +144,33 @@ export type TranslationKey =
   | "retryReader"
   | "returnToLibrary"
   | "pdfPageRenderFailed"
-  | "pdfPageImageOnly";
+  | "pdfPageImageOnly"
+  | "statsRegionLabel"
+  | "chartView"
+  | "tableView"
+  | "chartViewSwitcher"
+  | "heatmapScrollRegion"
+  | "heatmapAriaLabel"
+  | "readingCurveAriaLabel"
+  | "dateColumn"
+  | "minutesColumn"
+  | "activityLevelColumn"
+  | "heatmapTier0"
+  | "heatmapTier1"
+  | "heatmapTier2"
+  | "heatmapTier3"
+  | "monthJan"
+  | "monthFeb"
+  | "monthMar"
+  | "monthApr"
+  | "monthMay"
+  | "monthJun"
+  | "monthJul"
+  | "monthAug"
+  | "monthSep"
+  | "monthOct"
+  | "monthNov"
+  | "monthDec";
 
 const zh: Record<TranslationKey, string> = {
   appName: "Natsu",
@@ -291,6 +317,32 @@ const zh: Record<TranslationKey, string> = {
   returnToLibrary: "返回书架",
   pdfPageRenderFailed: "这一页暂时无法渲染",
   pdfPageImageOnly: "此页为图片内容，暂无可选文字",
+  statsRegionLabel: "阅读统计",
+  chartView: "图表",
+  tableView: "表格",
+  chartViewSwitcher: "视图切换",
+  heatmapScrollRegion: "阅读热力滚动区域",
+  heatmapAriaLabel: "过去一年阅读热力图",
+  readingCurveAriaLabel: "近 30 天阅读时长趋势图",
+  dateColumn: "日期",
+  minutesColumn: "分钟",
+  activityLevelColumn: "活跃等级",
+  heatmapTier0: "0分钟",
+  heatmapTier1: "1-15分钟",
+  heatmapTier2: "16-45分钟",
+  heatmapTier3: "46+分钟",
+  monthJan: "1月",
+  monthFeb: "2月",
+  monthMar: "3月",
+  monthApr: "4月",
+  monthMay: "5月",
+  monthJun: "6月",
+  monthJul: "7月",
+  monthAug: "8月",
+  monthSep: "9月",
+  monthOct: "10月",
+  monthNov: "11月",
+  monthDec: "12月",
 };
 
 const ja: Record<TranslationKey, string> = {
@@ -438,6 +490,32 @@ const ja: Record<TranslationKey, string> = {
   returnToLibrary: "本棚に戻る",
   pdfPageRenderFailed: "このページを表示できません",
   pdfPageImageOnly: "画像のみのページ（選択可能なテキストなし）",
+  statsRegionLabel: "読書統計",
+  chartView: "グラフ",
+  tableView: "表",
+  chartViewSwitcher: "表示切替",
+  heatmapScrollRegion: "読書ヒートマップのスクロール領域",
+  heatmapAriaLabel: "過去1年間の読書ヒートマップ",
+  readingCurveAriaLabel: "過去30日間の読書時間推移グラフ",
+  dateColumn: "日付",
+  minutesColumn: "分",
+  activityLevelColumn: "活動レベル",
+  heatmapTier0: "0分",
+  heatmapTier1: "1〜15分",
+  heatmapTier2: "16〜45分",
+  heatmapTier3: "46分以上",
+  monthJan: "1月",
+  monthFeb: "2月",
+  monthMar: "3月",
+  monthApr: "4月",
+  monthMay: "5月",
+  monthJun: "6月",
+  monthJul: "7月",
+  monthAug: "8月",
+  monthSep: "9月",
+  monthOct: "10月",
+  monthNov: "11月",
+  monthDec: "12月",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -585,6 +663,32 @@ const en: Record<TranslationKey, string> = {
   returnToLibrary: "Return to library",
   pdfPageRenderFailed: "This page could not be rendered",
   pdfPageImageOnly: "Image-only page without selectable text",
+  statsRegionLabel: "Reading statistics",
+  chartView: "Chart",
+  tableView: "Table",
+  chartViewSwitcher: "View mode",
+  heatmapScrollRegion: "Reading heat map scrollable region",
+  heatmapAriaLabel: "Reading heat map over the past year",
+  readingCurveAriaLabel: "Reading trend over the last 30 days",
+  dateColumn: "Date",
+  minutesColumn: "Minutes",
+  activityLevelColumn: "Activity level",
+  heatmapTier0: "0 min",
+  heatmapTier1: "1–15 min",
+  heatmapTier2: "16–45 min",
+  heatmapTier3: "46+ min",
+  monthJan: "Jan",
+  monthFeb: "Feb",
+  monthMar: "Mar",
+  monthApr: "Apr",
+  monthMay: "May",
+  monthJun: "Jun",
+  monthJul: "Jul",
+  monthAug: "Aug",
+  monthSep: "Sep",
+  monthOct: "Oct",
+  monthNov: "Nov",
+  monthDec: "Dec",
 };
 
 const dictionaries = {

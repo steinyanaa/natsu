@@ -1304,6 +1304,7 @@ export function TextPane({
         <SelectionMenu
           x={selectionMenu.x}
           y={selectionMenu.y}
+          t={t}
           selectedText={selectionText}
           onHighlight={handleHighlight}
           onCopy={handleCopy}

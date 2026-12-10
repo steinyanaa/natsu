@@ -964,6 +964,7 @@
 }
 
 .preset-url-hint {
+  display: block;
   font-size: 12px;
   color: var(--reader-muted);
   margin: 0 0 6px;

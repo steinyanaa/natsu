@@ -1,5 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import { createTranslator } from "../i18n";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import type { JumpRequest } from "./types";
@@ -443,12 +444,14 @@ function PdfPage({
   return (
     <figure className={`pdf-page${renderState.status === "error" ? " pdf-page-failed" : ""}`}>
       <canvas ref={canvasRef} />
-      {renderState.status === "error" ? (
-        <div className="pdf-page-error" role="note">
-          <strong>{errorLabel}</strong>
-          <span>{pageNumber}</span>
-        </div>
-      ) : null}
+      <LiveStatus as="div" variant="alert" className="pdf-page-error">
+        {renderState.status === "error" ? (
+          <>
+            <strong>{errorLabel}</strong>
+            <span>{pageNumber}</span>
+          </>
+        ) : null}
+      </LiveStatus>
       <figcaption>{pageNumber}</figcaption>
     </figure>
   );

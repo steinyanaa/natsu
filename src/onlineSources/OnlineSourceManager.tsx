@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 import { useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import { ZLibraryManager } from "./ZLibraryManager";
 import type { OnlineSource, OnlineSourceKind, OnlineSourceTestReport } from "../types";
 
@@ -17,6 +18,7 @@ export function OnlineSourceManager({
   onSourceAdd,
   sourcePackDraft,
   sourcePackMessage,
+  sourcePackIsError,
   onSourcePackDraftChange,
   onSourcePackImport,
   testQuery,
@@ -37,6 +39,7 @@ export function OnlineSourceManager({
   onSourceAdd: () => void;
   sourcePackDraft: string;
   sourcePackMessage: string;
+  sourcePackIsError?: boolean;
   onSourcePackDraftChange: (value: string) => void;
   onSourcePackImport: () => void;
   testQuery: string;
@@ -67,6 +70,8 @@ export function OnlineSourceManager({
     }
   };
 
+  const isPackError = sourcePackIsError ?? (Boolean(sourcePackMessage) && !sourcePackMessage.startsWith("已导入"));
+
   return (
     <section className="setting-group">
       <h3>Online Sources</h3>
@@ -80,9 +85,15 @@ export function OnlineSourceManager({
             <span>测试关键词</span>
             <input value={testQuery} placeholder="输入关键词" onChange={(event) => onTestQueryChange(event.target.value)} />
           </label>
-          {testReport ? <OnlineSourceTestView report={testReport} /> : (
+          <LiveStatus as="div" variant="status" className="source-test-report ok">
+            {testReport?.ok ? <OnlineSourceTestView report={testReport} /> : null}
+          </LiveStatus>
+          <LiveStatus as="div" variant="alert" className="source-test-report fail">
+            {testReport && !testReport.ok ? <OnlineSourceTestView report={testReport} /> : null}
+          </LiveStatus>
+          {!testReport ? (
             <p className="source-card-note">点击某个书源卡片里的“测试”按钮，查看 item、详情链接、下载链接和失败原因。</p>
-          )}
+          ) : null}
         </article>
         {sources.map((source) => (
           <React.Fragment key={source.id}>
@@ -271,7 +282,12 @@ export function OnlineSourceManager({
             <Plus size={15} />
             <span>导入书源</span>
           </button>
-          {sourcePackMessage ? <p className="source-pack-message">{sourcePackMessage}</p> : null}
+          <LiveStatus as="p" variant="status" className="source-pack-message">
+            {sourcePackMessage && !isPackError ? sourcePackMessage : null}
+          </LiveStatus>
+          <LiveStatus as="p" variant="alert" className="source-pack-message">
+            {sourcePackMessage && isPackError ? sourcePackMessage : null}
+          </LiveStatus>
         </article>
       </div>
     </section>
@@ -280,7 +296,7 @@ export function OnlineSourceManager({
 
 function OnlineSourceTestView({ report }: { report: OnlineSourceTestReport }) {
   return (
-    <div className={`source-test-report ${report.ok ? "ok" : "fail"}`}>
+    <>
       <div className="source-test-summary">
         <strong>{report.ok ? "可用" : "需要调整"}</strong>
         <span>{report.message}</span>
@@ -325,6 +341,6 @@ function OnlineSourceTestView({ report }: { report: OnlineSourceTestReport }) {
           ))}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

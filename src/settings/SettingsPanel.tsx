@@ -66,6 +66,7 @@ export function SettingsPanel({
   const [draftSourceKind, setDraftSourceKind] = useState<OnlineSourceKind>("url");
   const [sourcePackDraft, setSourcePackDraft] = useState("");
   const [sourcePackMessage, setSourcePackMessage] = useState("");
+  const [sourcePackIsError, setSourcePackIsError] = useState(false);
   const [sourceTestQuery, setSourceTestQuery] = useState("村上春树");
   const [sourceTestReport, setSourceTestReport] = useState<OnlineSourceTestReport | undefined>();
   const [sourceTestLoadingId, setSourceTestLoadingId] = useState<string | undefined>();
@@ -128,6 +129,7 @@ export function SettingsPanel({
     try {
       const importedSources = parseSourcePack(sourcePackDraft);
       if (!importedSources.length) {
+        setSourcePackIsError(true);
         setSourcePackMessage("没有识别到可导入的书源。");
         return;
       }
@@ -145,6 +147,7 @@ export function SettingsPanel({
       });
 
       if (!dedupedSources.length) {
+        setSourcePackIsError(true);
         setSourcePackMessage("这些书源已经存在。");
         return;
       }
@@ -153,8 +156,10 @@ export function SettingsPanel({
         onlineSources: [...preferences.onlineSources, ...dedupedSources]
       });
       setSourcePackDraft("");
+      setSourcePackIsError(false);
       setSourcePackMessage(`已导入 ${dedupedSources.length} 个书源。`);
     } catch {
+      setSourcePackIsError(true);
       setSourcePackMessage("JSON 格式不正确，请检查逗号、引号和括号。");
     }
   };
@@ -452,9 +457,11 @@ export function SettingsPanel({
         onSourceAdd={addSource}
         sourcePackDraft={sourcePackDraft}
         sourcePackMessage={sourcePackMessage}
+        sourcePackIsError={sourcePackIsError}
         onSourcePackDraftChange={(value) => {
           setSourcePackDraft(value);
           setSourcePackMessage("");
+          setSourcePackIsError(false);
         }}
         onSourcePackImport={importSourcePack}
         testQuery={sourceTestQuery}

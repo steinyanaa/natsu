@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type * as React from "react";
+import { prefersReducedMotion } from "../components/reducedMotion";
 
 interface OpenBookTransitionProps {
   rect: DOMRect;
@@ -7,10 +8,20 @@ interface OpenBookTransitionProps {
 }
 
 export function OpenBookTransition({ rect, onDone }: OpenBookTransitionProps) {
+  const reduced = prefersReducedMotion();
+
   useEffect(() => {
+    if (reduced) {
+      onDone();
+      return;
+    }
     const id = setTimeout(onDone, 450);
     return () => clearTimeout(id);
-  }, [onDone]);
+  }, [onDone, reduced]);
+
+  if (reduced) {
+    return null;
+  }
 
   return (
     <div

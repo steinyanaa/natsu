@@ -1,5 +1,6 @@
 import { Download, ExternalLink, Search, X } from "lucide-react";
 import { useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import type { OnlineBookResult, OnlineSource } from "../types";
 
 export function OnlineResultCover({ book }: { book: OnlineBookResult }) {
@@ -78,7 +79,7 @@ export function OnlineSearchPanel({
           <span>{loading ? "搜索中" : "搜索"}</span>
         </button>
       </div>
-      {error ? <p className="online-error">{error}</p> : null}
+      <LiveStatus as="p" variant="alert" className="online-error">{error || null}</LiveStatus>
       <div className="online-results">
         {results.map((book) => (
           <article key={`${book.source}-${book.id}`} className="online-result">
@@ -144,7 +145,7 @@ export function OnlineSearchPanelV2({
           <span>{loading ? "Searching" : "Search"}</span>
         </button>
       </div>
-      {error ? <p className="online-error">{error}</p> : null}
+      <LiveStatus as="p" variant="alert" className="online-error">{error || null}</LiveStatus>
       <div className="online-results">
         {results.map((book) => (
           <article key={`${book.source}-${book.id}`} className="online-result">
@@ -225,7 +226,7 @@ export function OnlineSearchPanelManaged({
         </button>
       </div>
       {activeSources.length ? <p className="online-source-summary">{activeSources.map((s) => s.name).join(" · ")}</p> : null}
-      {error ? <p className="online-error">{error}</p> : null}
+      <LiveStatus as="p" variant="alert" className="online-error">{error || null}</LiveStatus>
       <div className="online-results">
         {results.map((book) => (
           <article key={`${book.source}-${book.id}`} className="online-result">

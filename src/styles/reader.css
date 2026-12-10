@@ -101,24 +101,13 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 34%), transparent);
-  transform: translateX(-120%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 22%), transparent);
   opacity: .48;
-  animation: progress-sweep 1800ms var(--ease-shutter) infinite;
 }
 
 .reader-progress span {
   position: relative;
   z-index: 1;
-}
-
-@keyframes progress-sweep {
-  0%, 44% {
-    transform: translateX(-120%);
-  }
-  70%, 100% {
-    transform: translateX(120%);
-  }
 }
 
 .bookmark-pop:active svg {
@@ -340,11 +329,28 @@
   flex-basis: 30px;
 }
 
-.reader-toast {
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.reader-toast-region {
   position: fixed;
   left: 50%;
   bottom: 26px;
   z-index: 40;
+  pointer-events: none;
+}
+
+.reader-toast {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -355,12 +361,10 @@
   box-shadow: var(--shadow-tight);
   font-size: 13px;
   font-weight: 900;
+  opacity: 1;
+  pointer-events: auto;
   transform: translateX(-50%);
-  animation: toast-pop 1600ms var(--ease-drop) both;
-}
-
-.reader-toast.actionable {
-  animation-duration: 5000ms;
+  animation: toast-pop 220ms var(--ease-drop) both;
 }
 
 .reader-toast-action {
@@ -370,10 +374,31 @@
   color: inherit;
   font: inherit;
   background: rgb(255 255 255 / 16%);
+  cursor: pointer;
 }
 
 .reader-toast-action:hover,
 .reader-toast-action:focus-visible {
+  background: rgb(255 255 255 / 26%);
+}
+
+.reader-toast-close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  background: rgb(255 255 255 / 14%);
+  cursor: pointer;
+}
+
+.reader-toast-close:hover,
+.reader-toast-close:focus-visible {
   background: rgb(255 255 255 / 26%);
 }
 
@@ -458,8 +483,7 @@
 
 @keyframes toast-pop {
   0% { opacity: 0; transform: translate(-50%, 12px) scale(.94); }
-  18%, 82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, 8px) scale(.98); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 /* 左栏注释列表面板 */
@@ -1687,6 +1711,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .reader-toast {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
   .loading-stagger,
   .loading-stagger span,
   .loading-stagger::before,
@@ -1697,6 +1726,12 @@
     animation: none !important;
     transform: none !important;
   }
+}
+
+.reduce-motion .reader-toast,
+[data-motion="reduced"] .reader-toast {
+  animation: none !important;
+  opacity: 1 !important;
 }
 
 .reduce-motion .loading-stagger,

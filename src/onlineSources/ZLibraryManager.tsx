@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { useEffect, useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import type { ZLibStatus } from "../types";
 
 interface ZLibraryManagerProps {
@@ -62,8 +63,8 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
   return (
     <div className="zlib-manager-card">
       {/* Account status row */}
-      <div className="zlib-status-row">
-        <span className={`zlib-status-dot ${zlib.loggedIn ? "on" : "off"}`} />
+      <LiveStatus as="div" variant="status" className="zlib-status-row">
+        <span className={`zlib-status-dot ${zlib.loggedIn ? "on" : "off"}`} aria-hidden="true" />
         <span className="zlib-status-label">
           {status === "loading" ? "查询中…" : zlib.loggedIn ? "已登录" : "未登录"}
         </span>
@@ -78,7 +79,7 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
         {status === "fetching" ? (
           <span className="zlib-status-email">刷新中…</span>
         ) : null}
-      </div>
+      </LiveStatus>
 
       {/* Quota bar (logged-in only) */}
       {zlib.loggedIn && zlib.remaining !== undefined && zlib.dailyLimit ? (

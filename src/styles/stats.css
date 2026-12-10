@@ -729,8 +729,20 @@
   to   { opacity: 0; }
 }
 
-.reduce-motion .open-book-transition {
-  display: none;
+@media (prefers-reduced-motion: reduce) {
+  .page-curl-overlay,
+  .open-book-transition {
+    display: none !important;
+    animation: none !important;
+  }
+}
+
+.reduce-motion .page-curl-overlay,
+.reduce-motion .open-book-transition,
+[data-motion="reduced"] .page-curl-overlay,
+[data-motion="reduced"] .open-book-transition {
+  display: none !important;
+  animation: none !important;
 }
 
 /* ── Dictionary Popover ─────────────────────────────────── */

@@ -5,7 +5,7 @@ import { openRarComic, openZipComic, type ComicSource } from "../readers/comic";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import { computeSpreads } from "./comicLayout";
 import { shouldApplyJumpRequest } from "./comicJump";
-import { planComicWindow } from "./comicLoadWindow";
+import { planComicWindow, selectComicExtractionBatch } from "./comicLoadWindow";
 import {
   anchorSpread,
   cumulativeOffsets,
@@ -52,6 +52,8 @@ export function ComicPane({
   const [loadingLabel, setLoadingLabel] = useState(t("loading"));
   // Bumped whenever a spread's measured height changes, to recompute offsets.
   const [measureTick, setMeasureTick] = useState(0);
+  // Bumped when an in-flight extraction finishes and more pages remain in the window.
+  const [extractTick, setExtractTick] = useState(0);
 
   const fit: ComicFitMode = preferences.comicFit ?? "width";
   const layout = preferences.comicLayout ?? "single";
@@ -76,6 +78,9 @@ export function ComicPane({
   const sourceRef = useRef<ComicSource | null>(null);
   const requestedRef = useRef<Set<number>>(new Set());
   const extractedRef = useRef<Set<number>>(new Set());
+  const inFlightRef = useRef<Set<number>>(new Set());
+  const failedInWindowRef = useRef<Set<number>>(new Set());
+  const hasMoreExtractRef = useRef(false);
   const heightsRef = useRef<number[]>([]);
   const topPadRef = useRef<number>(layout === "webtoon" ? 0 : PAGED_GRID_TOP_PAD);
   const figureRefs = useRef<Map<number, HTMLElement>>(new Map());
@@ -198,6 +203,9 @@ export function ComicPane({
     const reset = () => {
       requestedRef.current.clear();
       extractedRef.current.clear();
+      inFlightRef.current.clear();
+      failedInWindowRef.current.clear();
+      hasMoreExtractRef.current = false;
       heightsRef.current = [];
       figureRefs.current.clear();
       stableScrollAnchorRef.current = undefined;
@@ -250,6 +258,11 @@ export function ComicPane({
     };
   }, [book.fileUrl, book.format, resetScrollVelocity, t]);
 
+  // Clear per-window failures whenever the visible/preload window changes so transient errors can retry.
+  useEffect(() => {
+    failedInWindowRef.current.clear();
+  }, [pageCount, spreads, currentSpread, visibleStart, visibleEnd, preloadProfile]);
+
   // ── Extract / release window ────────────────────────────────────────────────
   useEffect(() => {
     const source = sourceRef.current;
@@ -278,16 +291,27 @@ export function ComicPane({
       });
     }
 
-    let fired = 0;
-    for (const index of plan.extract) {
-      if (requestedRef.current.has(index)) continue;
-      if (fired >= preloadProfile.maxExtractPerTick) break;
-      fired += 1;
+    const { batch, hasMore } = selectComicExtractionBatch({
+      extract: plan.extract,
+      requested: requestedRef.current,
+      inFlightCount: inFlightRef.current.size,
+      maxExtractPerTick: preloadProfile.maxExtractPerTick,
+      skipped: failedInWindowRef.current
+    });
+    hasMoreExtractRef.current = hasMore;
+
+    for (const index of batch) {
       requestedRef.current.add(index);
+      inFlightRef.current.add(index);
       void source
         .extractPage(index)
         .then((url) => {
-          if (sourceRef.current !== source || !url) return;
+          if (sourceRef.current !== source) return;
+          if (!url) {
+            requestedRef.current.delete(index);
+            failedInWindowRef.current.add(index);
+            return;
+          }
           extractedRef.current.add(index);
           setPageUrls((prev) => {
             if (prev[index] === url) return prev;
@@ -297,10 +321,19 @@ export function ComicPane({
           });
         })
         .catch(() => {
+          if (sourceRef.current !== source) return;
           requestedRef.current.delete(index);
+          failedInWindowRef.current.add(index);
+        })
+        .finally(() => {
+          if (sourceRef.current !== source) return;
+          inFlightRef.current.delete(index);
+          if (hasMoreExtractRef.current) {
+            setExtractTick((tick) => tick + 1);
+          }
         });
     }
-  }, [pageCount, spreads, currentSpread, visibleStart, visibleEnd, preloadProfile]);
+  }, [pageCount, spreads, currentSpread, visibleStart, visibleEnd, preloadProfile, extractTick]);
 
   // ── Restore on jump ─────────────────────────────────────────────────────────
   useEffect(() => {

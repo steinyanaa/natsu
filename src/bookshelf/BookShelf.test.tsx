@@ -83,10 +83,11 @@ describe("BookShelf", () => {
     expect(withoutCollections.match(/class="icon-button pressable"/g)?.length).toBe(3);
   });
 
-  it("renders selected badge on selected tiles and cover art image when coverUrl is provided", () => {
+  it("renders selected toggle button on selected tiles and cover art image when coverUrl is provided", () => {
     const html = renderShelf({ view: "grid" });
     expect(html).toContain('class="book-tile selected"');
-    expect(html).toContain('class="tile-selected-badge"');
+    expect(html).toContain('class="tile-select-toggle selected"');
+    expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('class="book-cover has-art"');
     expect(html).toContain('class="cover-art" src="https://example.test/cover.jpg"');
   });

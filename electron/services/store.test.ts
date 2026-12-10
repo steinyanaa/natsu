@@ -31,6 +31,10 @@ describe("defaultPreferences", () => {
   it("keeps reading focus disabled by default", () => {
     expect(defaultPreferences().readingFocus).toBe(false);
   });
+
+  it("enables single-key shortcuts by default", () => {
+    expect(defaultPreferences().singleKeyShortcuts).toBe(true);
+  });
 });
 
 describe("migratePreferences", () => {
@@ -49,7 +53,13 @@ describe("migratePreferences", () => {
   it("migrates older preferences with reading focus disabled", () => {
     const out = migratePreferences({ preferencesVersion: 3 });
     expect(out.readingFocus).toBe(false);
+    expect(out.singleKeyShortcuts).toBe(true);
     expect(out.preferencesVersion).toBe(6);
+  });
+
+  it("preserves explicit singleKeyShortcuts=false during migration", () => {
+    const out = migratePreferences({ preferencesVersion: 6, singleKeyShortcuts: false });
+    expect(out.singleKeyShortcuts).toBe(false);
   });
 });
 

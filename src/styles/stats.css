@@ -130,6 +130,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .accessible-chart-header {
@@ -180,12 +181,21 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .heatmap-scroll {
   overflow-x: auto;
+  width: 100%;
   padding: 2px 2px 6px;
   border-radius: 8px;
+}
+
+.heatmap-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 520px;
 }
 
 .heatmap-scroll:focus-visible {
@@ -302,12 +312,28 @@
 
 .reading-curve-xaxis {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 4px;
   padding-left: 44px;
   font-size: 11px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--md-sys-color-on-surface-variant, var(--reader-muted));
   user-select: none;
+}
+
+.reading-curve-label {
+  white-space: nowrap;
+  text-align: center;
+}
+
+.reading-curve-label-start {
+  text-align: left;
+}
+
+.reading-curve-label-end {
+  text-align: right;
 }
 
 .accessible-chart-table-wrap {
@@ -357,6 +383,22 @@
   text-align: center;
   color: var(--md-sys-color-on-surface-variant, var(--reader-muted));
   padding: 18px 14px;
+}
+
+@media (max-width: 720px) {
+  .stats-view {
+    padding: 16px 12px;
+    gap: 18px;
+  }
+
+  .stats-bar-row {
+    grid-template-columns: minmax(96px, 128px) minmax(80px, 1fr) 40px;
+    gap: 8px;
+  }
+
+  .reading-curve-card {
+    padding: 12px 12px 10px;
+  }
 }
 
 /* ═══ 翻页动画 ══════════════════════════════════════════════════════════════ */
@@ -419,29 +461,61 @@
 /* ═══ 书籍选中状态 ══════════════════════════════════════════════════════════ */
 .book-tile.selected {
   outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
   border-radius: 14px;
 }
 
-.tile-selected-badge {
+.tile-select-toggle {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 10px;
+  right: 10px;
   z-index: 6;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border-radius: 50%;
-  background: var(--md-sys-color-primary);
+  border: 2px solid rgb(255 255 255 / 88%);
+  background: rgb(255 255 255 / 22%);
+  backdrop-filter: blur(8px);
+  color: var(--md-sys-color-on-primary, #fff);
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
-.tile-selected-badge::after {
-  content: "✓";
-  color: var(--md-sys-color-on-primary);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
+.tile-select-toggle:hover {
+  background: rgb(255 255 255 / 38%);
+}
+
+.book-tile:hover .tile-select-toggle,
+.book-tile:focus-within .tile-select-toggle,
+.tile-select-toggle:focus-visible,
+.tile-select-toggle.selected,
+.book-shelf[data-has-selection="true"] .tile-select-toggle {
+  opacity: 1;
+}
+
+.tile-select-toggle.selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+.book-shelf.list .tile-select-toggle {
+  position: static;
+  width: 24px;
+  height: 24px;
+  border-color: var(--md-sys-color-outline, #79747e);
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.book-shelf.list .tile-select-toggle.selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
 }
 
 /* ═══ 标签/收藏夹下拉菜单 ═══════════════════════════════════════════════════ */
@@ -535,10 +609,13 @@
 }
 
 /* ═══ 命令面板 ══════════════════════════════════════════════════════════════ */
-.command-backdrop {
-  background: rgba(0, 0, 0, 0.45);
+dialog.modal-dialog.command-backdrop[open] {
   align-items: flex-start;
   padding-top: 120px;
+}
+
+dialog.modal-dialog.command-backdrop::backdrop {
+  background: rgba(0, 0, 0, 0.45);
 }
 
 .command-palette {
@@ -566,6 +643,7 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: calc(-1 * var(--focus-ring-width));
   box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+  border-radius: 18px 18px 0 0;
 }
 
 .command-input {
@@ -847,6 +925,12 @@
   pointer-events: none;
 }
 
+.reader-shell.controls-hidden .reader-scrubber:focus-within {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
 .reader-shell.immersive .reader-scrubber {
   display: none;
 }
@@ -857,6 +941,23 @@
   height: 2px;
   background: color-mix(in oklab, var(--reader-ink) 18%, transparent);
   border-radius: 1px;
+  cursor: pointer;
+}
+
+.reader-scrubber-track:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, var(--reader-accent));
+  outline-offset: 8px;
+}
+
+.reader-scrubber-track:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 6px;
+  border-radius: 999px;
+}
+
+.reader-scrubber-track:focus-visible .reader-scrubber-handle {
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 .reader-scrubber-fill {
@@ -866,6 +967,7 @@
   height: 100%;
   background: var(--reader-accent);
   border-radius: 1px;
+  pointer-events: none;
   transition: width 120ms linear;
 }
 
@@ -877,7 +979,7 @@
   border-radius: 50%;
   background: color-mix(in oklab, var(--reader-ink) 35%, transparent);
   transform: translate(-50%, -50%);
-  cursor: pointer;
+  pointer-events: none;
   transition: background 160ms, transform 160ms;
 }
 
@@ -1049,11 +1151,38 @@
   animation: selection-menu-appear 160ms var(--ease-soft) both;
 }
 
+.dict-popover-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .dict-popover-word {
   font-size: 18px;
   font-weight: 700;
   color: var(--reader-ink);
-  margin-bottom: 6px;
+}
+
+.dict-popover-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-muted);
+  cursor: pointer;
+}
+
+.dict-popover-close:hover {
+  background: color-mix(in oklab, var(--reader-ink, #000) 8%, transparent);
+  color: var(--reader-ink);
 }
 
 .dict-pinyin {
@@ -1132,14 +1261,8 @@
 }
 
 /* ── Daily Summary Card ──────────────────────────────────── */
-.daily-summary-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
+dialog.modal-dialog.daily-summary-backdrop::backdrop {
   background: rgb(0 0 0 / 32%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   animation: fade-in 200ms ease both;
 }
 
@@ -1265,6 +1388,7 @@
 }
 
 .preset-url-hint {
+  display: block;
   font-size: 12px;
   color: var(--reader-muted);
   margin: 0 0 6px;
@@ -1315,14 +1439,13 @@
 }
 
 /* ── Export / Bottom Sheet ─────────────────────────────────────── */
-.bottom-sheet-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9000;
-  background: rgb(0 0 0 / 40%);
-  display: flex;
+dialog.modal-dialog.bottom-sheet-overlay[open] {
   align-items: flex-end;
   justify-content: center;
+}
+
+dialog.modal-dialog.bottom-sheet-overlay::backdrop {
+  background: rgb(0 0 0 / 40%);
 }
 
 .bottom-sheet {

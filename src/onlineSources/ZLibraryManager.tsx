@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ZLibStatus } from "../types";
 
 interface ZLibraryManagerProps {
@@ -14,6 +14,7 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
   const [status, setStatus] = useState<PanelStatus>("loading");
   const [zlib, setZlib] = useState<ZLibStatus>({ loggedIn: false });
   const [mirrorInput, setMirrorInput] = useState(baseUrl);
+  const mirrorUrlId = useId();
 
   const updateZlib = (s: ZLibStatus) => {
     setZlib(s);
@@ -122,9 +123,10 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
 
       {/* Mirror URL */}
       <div className="zlib-mirror-row">
-        <p className="zlib-mirror-label">镜像地址</p>
+        <label htmlFor={mirrorUrlId} className="zlib-mirror-label">镜像地址</label>
         <div className="zlib-mirror-input-row">
           <input
+            id={mirrorUrlId}
             className="source-input"
             value={mirrorInput}
             onChange={(e) => setMirrorInput(e.target.value)}

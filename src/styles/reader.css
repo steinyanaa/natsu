@@ -234,6 +234,14 @@
   transform: translateX(2px);
 }
 
+.toc-panel a:focus-visible {
+  color: var(--reader-ink);
+  background: color-mix(in oklab, var(--reader-accent) 12%, transparent);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
+}
+
 .bookmark-actions-bar {
   display: flex;
   gap: 8px;
@@ -1426,7 +1434,8 @@
   z-index: 7;
 }
 
-.reader-shell.controls-visible .comic-scrubber {
+.reader-shell.controls-visible .comic-scrubber,
+.comic-scrubber:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1439,6 +1448,11 @@
   background: color-mix(in srgb, var(--md-sys-color-on-surface, #444) 22%, transparent);
   cursor: pointer;
   touch-action: none;
+}
+
+.comic-scrubber-track:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #35a7d8);
+  outline-offset: 6px;
 }
 
 .comic-scrubber-fill {
@@ -1781,6 +1795,10 @@
     flex-direction: column;
   }
 
+  .library-title {
+    align-self: flex-start;
+  }
+
   .header-actions {
     width: 100%;
     min-width: 0;
@@ -1973,11 +1991,17 @@
 }
 
 /* ── 快捷键面板 ── */
+dialog.modal-dialog.keymap-hint-dialog[open] {
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 80px 24px 24px;
+}
+
+dialog.modal-dialog.keymap-hint-dialog::backdrop {
+  background: transparent;
+}
+
 .keymap-hint {
-  position: fixed;
-  top: 80px;
-  right: 24px;
-  z-index: 80;
   width: 280px;
   padding: 14px 16px 12px;
   border-radius: 14px;
@@ -1994,6 +2018,20 @@
   align-items: center;
   margin-bottom: 8px;
   font-weight: 700;
+}
+.keymap-hint-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid color-mix(in oklab, var(--reader-ink, #000) 10%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.keymap-hint-list li.keymap-disabled {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 .keymap-hint-list {
   list-style: none;
@@ -2215,16 +2253,24 @@
 .notes-item-remove:focus-visible {
   opacity: 1;
 }
+.notes-item-remove:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+@media (hover: none), (pointer: coarse) {
+  .notes-item-remove {
+    opacity: 1;
+  }
+}
 
 /* ── 全书搜索面板 ── */
-.search-panel-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  display: flex;
+dialog.modal-dialog.search-panel-overlay[open] {
   align-items: flex-start;
   justify-content: center;
   padding-top: 80px;
+}
+
+dialog.modal-dialog.search-panel-overlay::backdrop {
   background: rgb(0 0 0 / 24%);
   backdrop-filter: blur(4px);
 }
@@ -2255,6 +2301,7 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: calc(-1 * var(--focus-ring-width));
   box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+  border-radius: 20px 20px 0 0;
 }
 
 .search-icon {
@@ -2382,6 +2429,14 @@
   text-overflow: ellipsis;
 }
 
+.tts-rate-select:focus-visible,
+.tts-voice-select:focus-visible {
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
+}
+
 .tts-progress {
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
@@ -2398,6 +2453,32 @@
 }
 
 /* ═══ 删除确认 / 元数据编辑 弹窗 ═══════════════════════════════════════════ */
+dialog.modal-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: auto;
+}
+
+dialog.modal-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+dialog.modal-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+  animation: fade-in 160ms ease;
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;

@@ -3,7 +3,8 @@ export function settingsPanelDialogAttributes(open: boolean, labelledBy: string)
     role: "dialog" as const,
     "aria-modal": open,
     "aria-hidden": !open,
-    "aria-labelledby": labelledBy
+    "aria-labelledby": labelledBy,
+    inert: !open
   };
 }
 

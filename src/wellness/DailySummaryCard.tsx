@@ -1,5 +1,6 @@
-import type * as React from "react";
+import { useId } from "react";
 import { X } from "lucide-react";
+import { ModalDialog } from "../components/ModalDialog";
 import type { BookRecord, GoalStats } from "../types";
 
 interface DailySummaryCardProps {
@@ -13,14 +14,19 @@ export function DailySummaryCard({ book, sessionMinutes, goalStats, onClose }: D
   const percent = Math.round((book.progress?.percent ?? 0) * 100);
   const streak = goalStats?.streak ?? 0;
   const todayMins = goalStats?.todayMinutes ?? sessionMinutes;
+  const titleId = useId();
 
   return (
-    <div className="daily-summary-backdrop" onClick={onClose}>
-      <div className="daily-summary-card" onClick={(e) => e.stopPropagation()}>
-        <button className="daily-summary-close" onClick={onClose} aria-label="关闭">
+    <ModalDialog
+      dialogClassName="daily-summary-backdrop"
+      ariaLabelledBy={titleId}
+      onClose={onClose}
+    >
+      <div className="daily-summary-card">
+        <button type="button" className="daily-summary-close" onClick={onClose} aria-label="关闭">
           <X size={16} />
         </button>
-        <div className="daily-summary-title">📖 今日阅读</div>
+        <h3 id={titleId} className="daily-summary-title">📖 今日阅读</h3>
         <div className="daily-summary-stats">
           <div className="daily-stat">
             <span className="daily-stat-value">{todayMins}</span>
@@ -39,6 +45,6 @@ export function DailySummaryCard({ book, sessionMinutes, goalStats, onClose }: D
         </div>
         <div className="daily-summary-book">{book.title}</div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

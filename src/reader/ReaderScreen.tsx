@@ -27,7 +27,7 @@ import { readerNotesExportFileName } from "../export/exportFilename";
 import { captureRemovedBookmarks } from "./bookmarkUndo";
 import { shouldRevealChromeOnFocus } from "./readerChromeA11y";
 import { readerToastA11y } from "./readerToastA11y";
-import { readerKeyboardScrollDirection } from "./readerKeyboardNavigation";
+import { resolveReaderKeyAction } from "./readerKeyboardNavigation";
 import { shouldPersistProgress, shouldUpdateProgressState } from "./readerProgressPersistence";
 import { shouldPersistReadingSession } from "./readingSessionPersistence";
 import { formatChapterEta } from "./chapterEta";
@@ -311,11 +311,20 @@ export function ReaderScreen({
     );
   }, []);
 
-  const autoScroll = useAutoScroll(findReaderScroller, preferences.autoScrollSpeed ?? 40);
+  const {
+    running: autoScrollRunning,
+    toggle: toggleAutoScroll,
+    stop: stopAutoScroll
+  } = useAutoScroll(findReaderScroller, preferences.autoScrollSpeed ?? 40);
+  const pageTurnHandlerRef = useRef<((direction: 1 | -1) => void) | null>(null);
+
+  const registerPageTurn = useCallback((handler: ((direction: 1 | -1) => void) | null) => {
+    pageTurnHandlerRef.current = handler;
+  }, []);
 
   useEffect(() => {
-    autoScroll.stop();
-  }, [book.id, autoScroll.stop]);
+    stopAutoScroll();
+  }, [book.id, stopAutoScroll]);
 
   const scrollReaderByKey = useCallback(
     (direction: 1 | -1, repeated: boolean) => {
@@ -462,9 +471,13 @@ export function ReaderScreen({
       return;
     }
 
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+
     if (event.key === " ") {
       event.preventDefault();
-      autoScroll.toggle();
+      toggleAutoScroll();
       return;
     }
     if (event.key === ",") {
@@ -478,10 +491,18 @@ export function ReaderScreen({
       return;
     }
 
-    const keyboardScrollDirection = readerKeyboardScrollDirection(event.key, preferences.readingDirection);
-    if (keyboardScrollDirection) {
+    const scroller = findReaderScroller();
+    const isPagedText = Boolean(
+      scroller && scroller.classList.contains("text-reader") && scroller.classList.contains("paged")
+    );
+    const keyAction = resolveReaderKeyAction(event.key, preferences.readingDirection, { isPagedText });
+    if (keyAction) {
       event.preventDefault();
-      scrollReaderByKey(keyboardScrollDirection, event.repeat);
+      if (keyAction.kind === "page" && pageTurnHandlerRef.current) {
+        pageTurnHandlerRef.current(keyAction.direction);
+      } else {
+        scrollReaderByKey(keyAction.direction, event.repeat);
+      }
       return;
     }
 
@@ -520,7 +541,7 @@ export function ReaderScreen({
     }
 
     revealChrome();
-  }, [autoScroll, onPreferencesChange, preferences.autoScrollSpeed, preferences.brightness, preferences.immersive, preferences.readingDirection, revealChrome, scrollReaderByKey]);
+  }, [findReaderScroller, onPreferencesChange, preferences.autoScrollSpeed, preferences.brightness, preferences.immersive, preferences.readingDirection, revealChrome, scrollReaderByKey, toggleAutoScroll]);
 
   useEffect(() => {
     window.addEventListener("keydown", handleKeyDown);
@@ -601,11 +622,12 @@ export function ReaderScreen({
         </button>
         <button
           className="icon-button pressable"
-          onClick={autoScroll.toggle}
-          title={autoScroll.running ? "暂停自动滚动 (空格)" : "自动滚动 (空格)"}
+          data-auto-scroll-control="true"
+          onClick={toggleAutoScroll}
+          title={autoScrollRunning ? "暂停自动滚动 (空格)" : "自动滚动 (空格)"}
           aria-label="自动滚动"
         >
-          {autoScroll.running ? <Pause size={18} /> : <Play size={18} />}
+          {autoScrollRunning ? <Pause size={18} /> : <Play size={18} />}
         </button>
         <button
           className={`icon-button pressable${preferences.readingFocus ? " active" : ""}`}
@@ -698,6 +720,7 @@ export function ReaderScreen({
             highlights={book.highlights}
             onHighlightSave={saveHighlight}
             onHighlightRemove={removeHighlights}
+            onRegisterPageTurn={registerPageTurn}
           />
         </ReaderErrorBoundary>
       </section>

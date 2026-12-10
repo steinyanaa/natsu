@@ -1,33 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { applyReaderTheme, resolveSeed } from "./themeEngine";
+import { applyReaderTheme, resolveSeed, resolveThemeTokens } from "./themeEngine";
+import {
+  applyCoverTintToTokens,
+  clampCoverTintHex,
+  contrastRatio,
+  getPresetTokens,
+  hexToRgb,
+  MAX_DARK_TINT_OPACITY,
+  MAX_GLASS_SATURATION,
+  MAX_LIGHT_TINT_OPACITY,
+  withIncreasedContrast
+} from "./designSystem";
 import type { ReaderPreferences, ThemeCustomColors, ThemeName } from "./types";
-
-const REQUIRED_M3_TOKENS = [
-  "--md-sys-color-primary",
-  "--md-sys-color-on-primary",
-  "--md-sys-color-primary-rgb",
-  "--md-sys-color-secondary",
-  "--md-sys-color-secondary-container",
-  "--md-sys-color-tertiary",
-  "--md-sys-color-surface",
-  "--md-sys-color-on-surface",
-  "--md-sys-color-surface-variant",
-  "--md-sys-color-on-surface-variant",
-  "--md-sys-color-surface-container-lowest",
-  "--md-sys-color-surface-container",
-  "--md-sys-color-surface-container-high",
-  "--md-sys-color-surface-container-highest",
-  "--md-sys-color-outline",
-  "--md-sys-color-outline-variant",
-  "--md-sys-color-error",
-  "--md-sys-color-inverse-surface",
-  "--md-sys-color-inverse-on-surface"
-] as const;
 
 function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
   return {
     theme: "ramune",
-    themeMode: "light",
+    themeMode: "system",
     themeSource: "preset",
     themeSeedColor: "#35a7d8",
     customColors: {
@@ -39,6 +28,46 @@ function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
     ...patch
   } as ReaderPreferences;
 }
+
+const ALL_THEMES: ThemeName[] = ["ramune", "seaside", "natsumatsuri", "google-night"];
+
+const REQUIRED_MD_TOKENS = [
+  "--md-sys-color-primary",
+  "--md-sys-color-primary-rgb",
+  "--md-sys-color-on-primary",
+  "--md-sys-color-secondary",
+  "--md-sys-color-secondary-container",
+  "--md-sys-color-tertiary",
+  "--md-sys-color-surface",
+  "--md-sys-color-surface-variant",
+  "--md-sys-color-surface-container-lowest",
+  "--md-sys-color-surface-container",
+  "--md-sys-color-surface-container-high",
+  "--md-sys-color-surface-container-highest",
+  "--md-sys-color-on-surface",
+  "--md-sys-color-on-surface-variant",
+  "--md-sys-color-outline",
+  "--md-sys-color-outline-variant",
+  "--md-sys-color-inverse-surface",
+  "--md-sys-color-inverse-on-surface",
+  "--md-sys-color-error"
+];
+
+const REQUIRED_GLASS_TIER_TOKENS = [
+  "--glass-tier-chrome-bg",
+  "--glass-tier-chrome-opaque",
+  "--glass-tier-chrome-blur",
+  "--glass-tier-toolbar-bg",
+  "--glass-tier-toolbar-opaque",
+  "--glass-tier-toolbar-blur",
+  "--glass-tier-sheet-bg",
+  "--glass-tier-sheet-opaque",
+  "--glass-tier-sheet-blur",
+  "--glass-tier-modal-bg",
+  "--glass-tier-modal-opaque",
+  "--glass-tier-modal-blur",
+  "--glass-specular-rim"
+];
 
 function createFakeRoot() {
   const properties = new Map<string, string>();
@@ -57,40 +86,12 @@ function createFakeRoot() {
   return { element, properties, dataset };
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.trim().replace(/^#/, "");
-  if (!/^[0-9a-f]{6}$/i.test(clean)) {
-    throw new Error(`Expected 6-digit hex color, received: ${hex}`);
-  }
-  return [
-    parseInt(clean.slice(0, 2), 16),
-    parseInt(clean.slice(2, 4), 16),
-    parseInt(clean.slice(4, 6), 16)
-  ];
-}
-
-function relativeLuminance(hex: string): number {
-  const [r, g, b] = hexToRgb(hex).map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrastRatio(hexA: string, hexB: string): number {
-  const lumA = relativeLuminance(hexA);
-  const lumB = relativeLuminance(hexB);
-  const lighter = Math.max(lumA, lumB);
-  const darker = Math.min(lumA, lumB);
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
 function assertThemeTokensAndContrast(
   properties: Map<string, string>,
   isDark: boolean,
   label: string
 ) {
-  for (const token of REQUIRED_M3_TOKENS) {
+  for (const token of REQUIRED_MD_TOKENS) {
     const val = properties.get(token);
     expect(val, `${label} missing ${token}`).toBeTruthy();
   }
@@ -111,7 +112,7 @@ function assertThemeTokensAndContrast(
   const inverseSurface = properties.get("--md-sys-color-inverse-surface")!;
   const inverseOnSurface = properties.get("--md-sys-color-inverse-on-surface")!;
 
-  const [r, g, b] = hexToRgb(primary);
+  const { r, g, b } = hexToRgb(primary);
   expect(primaryRgb, `${label} primary-rgb mismatch`).toBe(`${r} ${g} ${b}`);
 
   // Normal text pairs >= 4.5:1 (WCAG 2.2 SC 1.4.3)
@@ -160,9 +161,7 @@ describe("resolveSeed", () => {
 });
 
 describe("applyReaderTheme", () => {
-  const presets: ThemeName[] = ["ramune", "seaside", "natsumatsuri", "google-night"];
-
-  for (const theme of presets) {
+  for (const theme of ALL_THEMES) {
     for (const mode of ["light", "dark"] as const) {
       it(`emits all 19 M3 tokens and passes AA contrast for preset ${theme} (${mode})`, () => {
         const { element, properties } = createFakeRoot();
@@ -218,4 +217,102 @@ describe("applyReaderTheme", () => {
       });
     }
   }
+});
+
+describe("NatsuDesignSystem color tokens & contrast", () => {
+  it("passes WCAG AA contrast across all 4 presets in light and dark modes", () => {
+    for (const theme of ALL_THEMES) {
+      for (const isDark of [false, true]) {
+        const tokens = getPresetTokens(theme, isDark);
+        const surfaces = [
+          tokens.canvasBackground,
+          tokens.paperSurface,
+          tokens.elevatedOverlay,
+          tokens.elevatedOverlayHigh,
+          tokens.elevatedOverlayHighest
+        ];
+
+        for (const surface of surfaces) {
+          expect(
+            contrastRatio(tokens.primaryInk, surface),
+            `${theme} (${isDark ? "dark" : "light"}) primaryInk on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            contrastRatio(tokens.mutedInk, surface),
+            `${theme} (${isDark ? "dark" : "light"}) mutedInk on ${surface}`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+
+        expect(
+          contrastRatio(tokens.accent, tokens.paperSurface),
+          `${theme} (${isDark ? "dark" : "light"}) accent on paperSurface`
+        ).toBeGreaterThanOrEqual(4.5);
+
+        expect(
+          contrastRatio(tokens.onAccent, tokens.accent),
+          `${theme} (${isDark ? "dark" : "light"}) onAccent on accent`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("meets WCAG AAA for primary ink under increased contrast", () => {
+    for (const theme of ALL_THEMES) {
+      for (const isDark of [false, true]) {
+        const boosted = withIncreasedContrast(getPresetTokens(theme, isDark));
+        expect(contrastRatio(boosted.primaryInk, boosted.canvasBackground)).toBeGreaterThanOrEqual(7.0);
+        expect(contrastRatio(boosted.primaryInk, boosted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(7.0);
+        expect(contrastRatio(boosted.mutedInk, boosted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(6.0);
+      }
+    }
+  });
+
+  it("clamps cover tints for saturation, opacity, and WCAG AA legibility in light and dark modes", () => {
+    const extremeCovers = ["#FFFFFF", "#000000", "#FF00FF", "#FFFF00", "#00FF66", "#E59A46", "#1A237E"];
+    for (const isDark of [false, true]) {
+      const maxOpacity = isDark ? MAX_DARK_TINT_OPACITY : MAX_LIGHT_TINT_OPACITY;
+      for (const hex of extremeCovers) {
+        const clamped = clampCoverTintHex(hex, isDark);
+        expect(clamped.clampedSaturation).toBeLessThanOrEqual(MAX_GLASS_SATURATION);
+        expect(clamped.tintOpacity).toBeLessThanOrEqual(maxOpacity);
+
+        const tinted = applyCoverTintToTokens(getPresetTokens("natsumatsuri", isDark), clamped);
+        expect(contrastRatio(tinted.primaryInk, tinted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tinted.mutedInk, tinted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tinted.accent, tinted.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tinted.onAccent, tinted.accent)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("emits all 19 Material color tokens and all 4 glass elevation tiers in applyReaderTheme", () => {
+    const { element: fakeRoot, properties: props } = createFakeRoot();
+
+    for (const theme of ALL_THEMES) {
+      for (const mode of ["light", "dark"] as const) {
+        props.clear();
+        applyReaderTheme(fakeRoot, prefs({ theme, themeMode: mode }), mode === "dark", "#E59A46");
+
+        for (const token of REQUIRED_MD_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        for (const token of REQUIRED_GLASS_TIER_TOKENS) {
+          expect(props.get(token), `${theme}/${mode} missing ${token}`).toBeTruthy();
+        }
+        expect(fakeRoot.dataset.themeMode).toBe(mode);
+      }
+    }
+  });
+
+  it("preserves cover tint override via resolveThemeTokens", () => {
+    const { tokens, coverTint } = resolveThemeTokens(
+      prefs({ theme: "natsumatsuri", themeMode: "dark" }),
+      true,
+      "#E59A46"
+    );
+    expect(coverTint).toBeDefined();
+    expect(tokens.isDark).toBe(true);
+    expect(contrastRatio(tokens.accent, tokens.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
+  });
 });

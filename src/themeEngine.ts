@@ -1,38 +1,42 @@
 import {
   argbFromHex,
-  blueFromArgb,
   Contrast,
-  greenFromArgb,
   Hct,
-  hexFromArgb,
-  MaterialDynamicColors,
-  redFromArgb,
-  SchemeTonalSpot
+  hexFromArgb
 } from "@material/material-color-utilities";
 import type { ReaderPreferences, ThemeCustomColors } from "./types";
 import { themeOptions } from "./themes";
+import {
+  applyCoverTintToTokens,
+  clampCoverTintHex,
+  contrastRatio,
+  getPresetTokens,
+  GLASS_ELEVATION_TIERS,
+  hexToRgb,
+  type ClampedCoverTint,
+  type NatsuColorTokens
+} from "./designSystem";
 
 const fallbackSeed = "#35a7d8";
 const LIGHT_STREAK_COLOR = "#b23c00";
 const DARK_STREAK_COLOR = "#ffb599";
-
-const mdc = new MaterialDynamicColors();
 
 function safeHex(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() ?? "";
   return /^#[0-9a-f]{6}$/i.test(trimmed) ? trimmed : fallback;
 }
 
-function colorMix(color: string, alpha: number): string {
-  return `rgb(from ${color} r g b / ${alpha})`;
+function rgbaColor(hex: string, alpha: number): string {
+  return `rgb(from ${hex} r g b / ${alpha})`;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function rgbChannels(argb: number): string {
-  return `${redFromArgb(argb)} ${greenFromArgb(argb)} ${blueFromArgb(argb)}`;
+function rgbChannels(hex: string): string {
+  const { r, g, b } = hexToRgb(hex);
+  return `${r} ${g} ${b}`;
 }
 
 function hctWithTone(hct: Hct, tone: number, maxChroma?: number): number {
@@ -85,6 +89,149 @@ function resolveOnColorTone(backgroundTone: number, minRatio: number): number {
   return backgroundTone >= 50 ? 0 : 100;
 }
 
+function ensureDarkDialogContrast(tokens: NatsuColorTokens): NatsuColorTokens {
+  if (!tokens.isDark || contrastRatio(tokens.primaryInk, tokens.elevatedOverlayHigh) >= 11) {
+    return tokens;
+  }
+  const overlayTone = Hct.fromInt(argbFromHex(tokens.elevatedOverlayHigh)).tone;
+  const inkHct = Hct.fromInt(argbFromHex(tokens.primaryInk));
+  const adjustedTone = ensureContrastTone(overlayTone, inkHct.tone, 11.2, false);
+  return {
+    ...tokens,
+    primaryInk: hexFromArgb(hctWithTone(inkHct, adjustedTone, Math.min(inkHct.chroma, 8)))
+  };
+}
+
+function buildContrastEnforcedCustomTokens(
+  custom: ThemeCustomColors,
+  isDark: boolean,
+  baseErrorHex: string
+): NatsuColorTokens {
+  const surfaceHct = Hct.fromInt(argbFromHex(custom.surface));
+  const primaryHct = Hct.fromInt(argbFromHex(custom.primary));
+  const secondaryHct = Hct.fromInt(argbFromHex(custom.secondary));
+  const tertiaryHct = Hct.fromInt(argbFromHex(custom.tertiary));
+
+  const surfaceChroma = Math.min(surfaceHct.chroma, 12);
+  const surfaceTone = isDark
+    ? clamp(surfaceHct.tone, 6, 14)
+    : clamp(surfaceHct.tone, 92, 99);
+
+  const lowestTone = isDark ? Math.max(2, surfaceTone - 4) : 100;
+  const containerTone = isDark ? surfaceTone + 5 : Math.max(88, surfaceTone - 4);
+  const containerHighTone = isDark ? surfaceTone + 10 : Math.max(84, surfaceTone - 8);
+  const containerHighestTone = isDark ? surfaceTone + 14 : Math.max(80, surfaceTone - 12);
+
+  const surfaceArgb = hctWithTone(surfaceHct, surfaceTone, surfaceChroma);
+  const surfaceContainerLowestArgb = hctWithTone(surfaceHct, lowestTone, surfaceChroma);
+  const surfaceContainerArgb = hctWithTone(surfaceHct, containerTone, surfaceChroma);
+  const surfaceContainerHighArgb = hctWithTone(surfaceHct, containerHighTone, surfaceChroma);
+  const surfaceContainerHighestArgb = hctWithTone(surfaceHct, containerHighestTone, surfaceChroma);
+
+  const onSurfaceTone = ensureContrastTone(
+    containerHighTone,
+    isDark ? 92 : 12,
+    11.0,
+    !isDark
+  );
+  const onSurfaceVariantTone = ensureContrastTone(
+    containerHighestTone,
+    isDark ? 80 : 30,
+    4.8,
+    !isDark
+  );
+  const outlineTone = ensureContrastTone(
+    containerTone,
+    isDark ? 60 : 50,
+    3.3,
+    !isDark
+  );
+  const outlineVariantTone = isDark
+    ? clamp(containerHighestTone + 10, 26, 42)
+    : clamp(containerHighestTone - 10, 68, 82);
+
+  const onSurfaceArgb = hctWithTone(surfaceHct, onSurfaceTone, Math.min(surfaceHct.chroma, 8));
+  const onSurfaceVariantArgb = hctWithTone(surfaceHct, onSurfaceVariantTone, Math.min(surfaceHct.chroma, 12));
+  const outlineArgb = hctWithTone(surfaceHct, outlineTone, Math.min(surfaceHct.chroma, 10));
+  const outlineVariantArgb = hctWithTone(surfaceHct, outlineVariantTone, Math.min(surfaceHct.chroma, 10));
+
+  // Clamp primary tone so it meets >= 4.5:1 against all container tiers and >= 4.5:1 against onPrimary
+  let primaryTone = ensureContrastTone(
+    containerHighestTone,
+    primaryHct.tone,
+    4.7,
+    !isDark
+  );
+  primaryTone = isDark ? clamp(primaryTone, 70, 88) : clamp(primaryTone, 22, 46);
+  if (Contrast.ratioOfTones(containerHighestTone, primaryTone) < 4.6) {
+    primaryTone = ensureContrastTone(containerHighestTone, primaryTone, 4.7, !isDark);
+  }
+  const primaryArgb = hctWithTone(primaryHct, primaryTone);
+  const resolvedPrimaryTone = Hct.fromInt(primaryArgb).tone;
+  const onPrimaryTone = resolveOnColorTone(resolvedPrimaryTone, 4.7);
+  const onPrimaryArgb = hctWithTone(primaryHct, onPrimaryTone, Math.min(primaryHct.chroma, 10));
+
+  const secondaryArgb = hctWithTone(
+    secondaryHct,
+    ensureContrastTone(containerTone, secondaryHct.tone, 4.6, !isDark)
+  );
+  const secondaryContainerArgb = hctWithTone(
+    secondaryHct,
+    isDark ? 26 : 88,
+    Math.min(secondaryHct.chroma, 28)
+  );
+  const tertiaryArgb = hctWithTone(
+    tertiaryHct,
+    ensureContrastTone(containerTone, tertiaryHct.tone, 4.6, !isDark)
+  );
+
+  const errorHct = Hct.fromInt(argbFromHex(baseErrorHex));
+  const errorArgb = hctWithTone(
+    errorHct,
+    ensureContrastTone(containerHighTone, errorHct.tone, 4.7, !isDark)
+  );
+
+  const inverseSurfaceArgb = hctWithTone(surfaceHct, isDark ? 90 : 20, Math.min(surfaceHct.chroma, 8));
+  const inverseOnSurfaceArgb = hctWithTone(surfaceHct, isDark ? 18 : 95, Math.min(surfaceHct.chroma, 8));
+
+  const surfaceHex = hexFromArgb(surfaceArgb);
+  return {
+    isDark,
+    canvasBackground: surfaceHex,
+    paperSurface: surfaceHex,
+    primaryInk: hexFromArgb(onSurfaceArgb),
+    mutedInk: hexFromArgb(onSurfaceVariantArgb),
+    accent: hexFromArgb(primaryArgb),
+    onAccent: hexFromArgb(onPrimaryArgb),
+    secondaryTint: hexFromArgb(secondaryArgb),
+    tertiaryWarm: hexFromArgb(tertiaryArgb),
+    hairlineSeparator: hexFromArgb(outlineVariantArgb),
+    outline: hexFromArgb(outlineArgb),
+    elevatedOverlay: hexFromArgb(surfaceContainerArgb),
+    elevatedOverlayHigh: hexFromArgb(surfaceContainerHighArgb),
+    elevatedOverlayHighest: hexFromArgb(surfaceContainerHighestArgb),
+    surfaceContainerLowest: hexFromArgb(surfaceContainerLowestArgb),
+    secondaryContainer: hexFromArgb(secondaryContainerArgb),
+    inverseSurface: hexFromArgb(inverseSurfaceArgb),
+    inverseOnSurface: hexFromArgb(inverseOnSurfaceArgb),
+    error: hexFromArgb(errorArgb)
+  };
+}
+
+function resolveStreakColor(tokens: NatsuColorTokens): string {
+  const baseHex = tokens.isDark ? DARK_STREAK_COLOR : LIGHT_STREAK_COLOR;
+  if (
+    contrastRatio(baseHex, tokens.paperSurface) >= 4.5 &&
+    contrastRatio(baseHex, tokens.elevatedOverlay) >= 4.5
+  ) {
+    return baseHex;
+  }
+  const containerTone = Hct.fromInt(argbFromHex(tokens.elevatedOverlay)).tone;
+  const streakHct = Hct.fromInt(argbFromHex(baseHex));
+  const adjustedTone = ensureContrastTone(containerTone, streakHct.tone, 4.7, !tokens.isDark);
+  return hexFromArgb(hctWithTone(streakHct, adjustedTone));
+}
+
 function modeIsDark(preferences: ReaderPreferences, systemPrefersDark: boolean): boolean {
   if (preferences.themeMode === "dark") {
     return true;
@@ -126,210 +273,174 @@ export function resolveSeed(preferences: ReaderPreferences, seedOverride?: strin
   return seedForPreferences(preferences);
 }
 
+export function resolveThemeTokens(
+  preferences: ReaderPreferences,
+  systemPrefersDark: boolean,
+  seedOverride?: string
+): { tokens: NatsuColorTokens; coverTint?: ClampedCoverTint } {
+  const isDark = modeIsDark(preferences, systemPrefersDark);
+  const trimmedOverride = seedOverride?.trim() ?? "";
+  const usingOverride = /^#[0-9a-f]{6}$/i.test(trimmedOverride);
+  const tokens = getPresetTokens(preferences.theme, isDark);
+
+  if (usingOverride) {
+    const coverTint = clampCoverTintHex(trimmedOverride, isDark);
+    return {
+      tokens: ensureDarkDialogContrast(applyCoverTintToTokens(tokens, coverTint)),
+      coverTint
+    };
+  }
+
+  if (preferences.themeSource === "seed") {
+    const clamped = clampCoverTintHex(safeHex(preferences.themeSeedColor, fallbackSeed), isDark);
+    return {
+      tokens: ensureDarkDialogContrast(applyCoverTintToTokens(tokens, clamped)),
+      coverTint: clamped
+    };
+  }
+
+  if (preferences.themeSource === "custom") {
+    const custom = customColorsForPreferences(preferences);
+    return {
+      tokens: buildContrastEnforcedCustomTokens(custom, isDark, tokens.error)
+    };
+  }
+
+  return { tokens };
+}
+
 export function applyReaderTheme(
   root: HTMLElement,
   preferences: ReaderPreferences,
   systemPrefersDark: boolean,
   seedOverride?: string
 ) {
-  const isDark = modeIsDark(preferences, systemPrefersDark);
-  const trimmedOverride = seedOverride?.trim() ?? "";
-  const usingOverride = /^#[0-9a-f]{6}$/i.test(trimmedOverride);
-  const seed = resolveSeed(preferences, seedOverride);
-  const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), isDark, 0.0);
-
-  let primaryArgb = mdc.primary().getArgb(scheme);
-  let onPrimaryArgb = mdc.onPrimary().getArgb(scheme);
-  let secondaryArgb = mdc.secondary().getArgb(scheme);
-  let secondaryContainerArgb = mdc.secondaryContainer().getArgb(scheme);
-  let tertiaryArgb = mdc.tertiary().getArgb(scheme);
-  let surfaceArgb = mdc.surface().getArgb(scheme);
-  let backgroundArgb = mdc.background().getArgb(scheme);
-  let onSurfaceArgb = mdc.onSurface().getArgb(scheme);
-  let surfaceVariantArgb = mdc.surfaceVariant().getArgb(scheme);
-  let onSurfaceVariantArgb = mdc.onSurfaceVariant().getArgb(scheme);
-  let surfaceContainerLowestArgb = mdc.surfaceContainerLowest().getArgb(scheme);
-  let surfaceContainerArgb = mdc.surfaceContainer().getArgb(scheme);
-  let surfaceContainerHighArgb = mdc.surfaceContainerHigh().getArgb(scheme);
-  let surfaceContainerHighestArgb = mdc.surfaceContainerHighest().getArgb(scheme);
-  let outlineArgb = mdc.outline().getArgb(scheme);
-  let outlineVariantArgb = mdc.outlineVariant().getArgb(scheme);
-  let errorArgb = mdc.error().getArgb(scheme);
-  let inverseSurfaceArgb = mdc.inverseSurface().getArgb(scheme);
-  let inverseOnSurfaceArgb = mdc.inverseOnSurface().getArgb(scheme);
-  let streakArgb = argbFromHex(isDark ? DARK_STREAK_COLOR : LIGHT_STREAK_COLOR);
-
-  if (preferences.themeSource === "custom" && !usingOverride) {
-    const custom = customColorsForPreferences(preferences);
-    const surfaceHct = Hct.fromInt(argbFromHex(custom.surface));
-    const primaryHct = Hct.fromInt(argbFromHex(custom.primary));
-    const secondaryHct = Hct.fromInt(argbFromHex(custom.secondary));
-    const tertiaryHct = Hct.fromInt(argbFromHex(custom.tertiary));
-
-    const surfaceChroma = Math.min(surfaceHct.chroma, 12);
-    const surfaceTone = isDark
-      ? clamp(surfaceHct.tone, 6, 14)
-      : clamp(surfaceHct.tone, 92, 99);
-
-    const lowestTone = isDark ? Math.max(2, surfaceTone - 4) : 100;
-    const containerTone = isDark ? surfaceTone + 5 : Math.max(88, surfaceTone - 4);
-    const containerHighTone = isDark ? surfaceTone + 10 : Math.max(84, surfaceTone - 8);
-    const containerHighestTone = isDark ? surfaceTone + 14 : Math.max(80, surfaceTone - 12);
-
-    surfaceArgb = hctWithTone(surfaceHct, surfaceTone, surfaceChroma);
-    backgroundArgb = surfaceArgb;
-    surfaceContainerLowestArgb = hctWithTone(surfaceHct, lowestTone, surfaceChroma);
-    surfaceContainerArgb = hctWithTone(surfaceHct, containerTone, surfaceChroma);
-    surfaceContainerHighArgb = hctWithTone(surfaceHct, containerHighTone, surfaceChroma);
-    surfaceContainerHighestArgb = hctWithTone(surfaceHct, containerHighestTone, surfaceChroma);
-    surfaceVariantArgb = hctWithTone(
-      surfaceHct,
-      isDark ? containerHighestTone + 4 : containerHighestTone - 2,
-      Math.min(surfaceHct.chroma, 16)
-    );
-
-    const onSurfaceTone = ensureContrastTone(
-      containerHighTone,
-      isDark ? 92 : 12,
-      11.0,
-      !isDark
-    );
-    const onSurfaceVariantTone = ensureContrastTone(
-      containerHighestTone,
-      isDark ? 80 : 30,
-      4.8,
-      !isDark
-    );
-    const outlineTone = ensureContrastTone(
-      containerTone,
-      isDark ? 60 : 50,
-      3.3,
-      !isDark
-    );
-    const outlineVariantTone = isDark
-      ? clamp(containerHighestTone + 10, 26, 42)
-      : clamp(containerHighestTone - 10, 68, 82);
-
-    onSurfaceArgb = hctWithTone(surfaceHct, onSurfaceTone, Math.min(surfaceHct.chroma, 8));
-    onSurfaceVariantArgb = hctWithTone(surfaceHct, onSurfaceVariantTone, Math.min(surfaceHct.chroma, 12));
-    outlineArgb = hctWithTone(surfaceHct, outlineTone, Math.min(surfaceHct.chroma, 10));
-    outlineVariantArgb = hctWithTone(surfaceHct, outlineVariantTone, Math.min(surfaceHct.chroma, 10));
-
-    // Clamp primary tone so it meets >= 4.5:1 against all container tiers and >= 4.5:1 against onPrimary
-    let primaryTone = ensureContrastTone(
-      containerHighestTone,
-      primaryHct.tone,
-      4.7,
-      !isDark
-    );
-    primaryTone = isDark ? clamp(primaryTone, 70, 88) : clamp(primaryTone, 22, 46);
-    if (Contrast.ratioOfTones(containerHighestTone, primaryTone) < 4.6) {
-      primaryTone = ensureContrastTone(containerHighestTone, primaryTone, 4.7, !isDark);
-    }
-    primaryArgb = hctWithTone(primaryHct, primaryTone);
-    const resolvedPrimaryTone = Hct.fromInt(primaryArgb).tone;
-    const onPrimaryTone = resolveOnColorTone(resolvedPrimaryTone, 4.7);
-    onPrimaryArgb = hctWithTone(primaryHct, onPrimaryTone, Math.min(primaryHct.chroma, 10));
-
-    secondaryArgb = hctWithTone(
-      secondaryHct,
-      ensureContrastTone(containerTone, secondaryHct.tone, 4.6, !isDark)
-    );
-    secondaryContainerArgb = hctWithTone(
-      secondaryHct,
-      isDark ? 26 : 88,
-      Math.min(secondaryHct.chroma, 28)
-    );
-    tertiaryArgb = hctWithTone(
-      tertiaryHct,
-      ensureContrastTone(containerTone, tertiaryHct.tone, 4.6, !isDark)
-    );
-
-    const errorHct = Hct.fromInt(errorArgb);
-    errorArgb = hctWithTone(
-      errorHct,
-      ensureContrastTone(containerHighTone, errorHct.tone, 4.7, !isDark)
-    );
-
-    const streakHct = Hct.fromInt(streakArgb);
-    streakArgb = hctWithTone(
-      streakHct,
-      ensureContrastTone(containerTone, streakHct.tone, 4.7, !isDark)
-    );
-
-    inverseSurfaceArgb = hctWithTone(surfaceHct, isDark ? 90 : 20, Math.min(surfaceHct.chroma, 8));
-    inverseOnSurfaceArgb = hctWithTone(surfaceHct, isDark ? 18 : 95, Math.min(surfaceHct.chroma, 8));
-  }
-
-  const primary = hexFromArgb(primaryArgb);
-  const onPrimary = hexFromArgb(onPrimaryArgb);
-  const secondary = hexFromArgb(secondaryArgb);
-  const secondaryContainer = hexFromArgb(secondaryContainerArgb);
-  const tertiary = hexFromArgb(tertiaryArgb);
-  const surface = hexFromArgb(surfaceArgb);
-  const background = hexFromArgb(backgroundArgb);
-  const onSurface = hexFromArgb(onSurfaceArgb);
-  const surfaceVariant = hexFromArgb(surfaceVariantArgb);
-  const onSurfaceVariant = hexFromArgb(onSurfaceVariantArgb);
-  const surfaceContainerLowest = hexFromArgb(surfaceContainerLowestArgb);
-  const surfaceContainer = hexFromArgb(surfaceContainerArgb);
-  const surfaceContainerHigh = hexFromArgb(surfaceContainerHighArgb);
-  const surfaceContainerHighest = hexFromArgb(surfaceContainerHighestArgb);
-  const outline = hexFromArgb(outlineArgb);
-  const outlineVariant = hexFromArgb(outlineVariantArgb);
-  const error = hexFromArgb(errorArgb);
-  const inverseSurface = hexFromArgb(inverseSurfaceArgb);
-  const inverseOnSurface = hexFromArgb(inverseOnSurfaceArgb);
-  const streakColor = hexFromArgb(streakArgb);
+  const { tokens, coverTint } = resolveThemeTokens(preferences, systemPrefersDark, seedOverride);
+  const isDark = tokens.isDark;
+  const tintHex = coverTint?.glassTintHex ?? tokens.accent;
+  const streakColor = resolveStreakColor(tokens);
 
   root.dataset.theme = preferences.theme;
   root.dataset.themeMode = isDark ? "dark" : "light";
   root.style.setProperty("color-scheme", isDark ? "dark" : "light");
 
-  // Material 3 color tokens (19 tokens)
-  root.style.setProperty("--md-sys-color-primary", primary);
-  root.style.setProperty("--md-sys-color-on-primary", onPrimary);
-  root.style.setProperty("--md-sys-color-primary-rgb", rgbChannels(primaryArgb));
-  root.style.setProperty("--md-sys-color-secondary", secondary);
-  root.style.setProperty("--md-sys-color-secondary-container", secondaryContainer);
-  root.style.setProperty("--md-sys-color-tertiary", tertiary);
-  root.style.setProperty("--md-sys-color-surface", surface);
-  root.style.setProperty("--md-sys-color-on-surface", onSurface);
-  root.style.setProperty("--md-sys-color-surface-variant", surfaceVariant);
-  root.style.setProperty("--md-sys-color-on-surface-variant", onSurfaceVariant);
-  root.style.setProperty("--md-sys-color-surface-container-lowest", surfaceContainerLowest);
-  root.style.setProperty("--md-sys-color-surface-container", surfaceContainer);
-  root.style.setProperty("--md-sys-color-surface-container-high", surfaceContainerHigh);
-  root.style.setProperty("--md-sys-color-surface-container-highest", surfaceContainerHighest);
-  root.style.setProperty("--md-sys-color-outline", outline);
-  root.style.setProperty("--md-sys-color-outline-variant", outlineVariant);
-  root.style.setProperty("--md-sys-color-error", error);
-  root.style.setProperty("--md-sys-color-inverse-surface", inverseSurface);
-  root.style.setProperty("--md-sys-color-inverse-on-surface", inverseOnSurface);
+  // Complete 19-token Material / semantic surface set (zero undefined tokens)
+  root.style.setProperty("--md-sys-color-primary", tokens.accent);
+  root.style.setProperty("--md-sys-color-primary-rgb", rgbChannels(tokens.accent));
+  root.style.setProperty("--md-sys-color-on-primary", tokens.onAccent);
+  root.style.setProperty("--md-sys-color-secondary", tokens.secondaryTint);
+  root.style.setProperty("--md-sys-color-secondary-container", tokens.secondaryContainer);
+  root.style.setProperty("--md-sys-color-tertiary", tokens.tertiaryWarm);
+  root.style.setProperty("--md-sys-color-surface", tokens.paperSurface);
+  root.style.setProperty("--md-sys-color-surface-variant", tokens.elevatedOverlayHighest);
+  root.style.setProperty("--md-sys-color-surface-container-lowest", tokens.surfaceContainerLowest);
+  root.style.setProperty("--md-sys-color-surface-container", tokens.elevatedOverlay);
+  root.style.setProperty("--md-sys-color-surface-container-high", tokens.elevatedOverlayHigh);
+  root.style.setProperty("--md-sys-color-surface-container-highest", tokens.elevatedOverlayHighest);
+  root.style.setProperty("--md-sys-color-on-surface", tokens.primaryInk);
+  root.style.setProperty("--md-sys-color-on-surface-variant", tokens.mutedInk);
+  root.style.setProperty("--md-sys-color-outline", tokens.outline);
+  root.style.setProperty("--md-sys-color-outline-variant", tokens.hairlineSeparator);
+  root.style.setProperty("--md-sys-color-inverse-surface", tokens.inverseSurface);
+  root.style.setProperty("--md-sys-color-inverse-on-surface", tokens.inverseOnSurface);
+  root.style.setProperty("--md-sys-color-error", tokens.error);
 
   // Semantic app tokens
   root.style.setProperty("--natsu-streak-color", streakColor);
 
-  // Reader & glass tokens
-  root.style.setProperty("--reader-bg", background);
-  root.style.setProperty("--reader-ink", onSurface);
-  root.style.setProperty("--reader-muted", onSurfaceVariant);
-  root.style.setProperty("--reader-accent", primary);
-  root.style.setProperty("--reader-warm", tertiary);
-  root.style.setProperty("--reader-paper", surface);
+  // Reader semantic tokens
+  root.style.setProperty("--reader-bg", tokens.canvasBackground);
+  root.style.setProperty("--reader-ink", tokens.primaryInk);
+  root.style.setProperty("--reader-muted", tokens.mutedInk);
+  root.style.setProperty("--reader-accent", tokens.accent);
+  root.style.setProperty("--reader-warm", tokens.tertiaryWarm);
+  root.style.setProperty("--reader-paper", tokens.paperSurface);
   root.style.setProperty("--cover-shade", isDark ? "rgb(4 7 11 / 82%)" : "rgb(15 39 48 / 78%)");
+
+  // Four semantic Liquid Glass elevation tiers
+  const chrome = GLASS_ELEVATION_TIERS.navigationChrome;
+  const toolbar = GLASS_ELEVATION_TIERS.floatingToolbar;
+  const sheet = GLASS_ELEVATION_TIERS.inspectorSheet;
+  const modal = GLASS_ELEVATION_TIERS.modalDialog;
+
+  const chromeTintAlpha = coverTint
+    ? Math.min(coverTint.tintOpacity, isDark ? chrome.darkMaxTintOpacity : chrome.lightMaxTintOpacity)
+    : isDark ? 0.04 : 0.03;
+  const toolbarTintAlpha = coverTint
+    ? Math.min(coverTint.tintOpacity, isDark ? toolbar.darkMaxTintOpacity : toolbar.lightMaxTintOpacity)
+    : isDark ? 0.06 : 0.04;
+  const sheetTintAlpha = coverTint
+    ? Math.min(coverTint.tintOpacity, isDark ? sheet.darkMaxTintOpacity : sheet.lightMaxTintOpacity)
+    : isDark ? 0.06 : 0.04;
+  const modalTintAlpha = coverTint
+    ? Math.min(coverTint.tintOpacity, isDark ? modal.darkMaxTintOpacity : modal.lightMaxTintOpacity)
+    : isDark ? 0.05 : 0.03;
+
+  // Tier 1: navigationChrome
+  root.style.setProperty(
+    "--glass-tier-chrome-bg",
+    rgbaColor(tokens.elevatedOverlay, isDark ? chrome.darkFillAlpha : chrome.lightFillAlpha)
+  );
+  root.style.setProperty("--glass-tier-chrome-opaque", tokens.elevatedOverlay);
+  root.style.setProperty("--glass-tier-chrome-blur", `blur(${chrome.blurPx}px) saturate(${chrome.saturate})`);
+  root.style.setProperty(
+    "--glass-tier-chrome-wash",
+    `radial-gradient(circle at 20% 0%, ${rgbaColor(tintHex, chromeTintAlpha)}, transparent 65%)`
+  );
+
+  // Tier 2: floatingToolbar
+  root.style.setProperty(
+    "--glass-tier-toolbar-bg",
+    rgbaColor(tokens.elevatedOverlay, isDark ? toolbar.darkFillAlpha : toolbar.lightFillAlpha)
+  );
+  root.style.setProperty("--glass-tier-toolbar-opaque", tokens.elevatedOverlay);
+  root.style.setProperty("--glass-tier-toolbar-blur", `blur(${toolbar.blurPx}px) saturate(${toolbar.saturate})`);
+  root.style.setProperty(
+    "--glass-tier-toolbar-wash",
+    `radial-gradient(circle at 20% 0%, ${rgbaColor(tintHex, toolbarTintAlpha)}, transparent 65%)`
+  );
+
+  // Tier 3: inspectorSheet
+  root.style.setProperty(
+    "--glass-tier-sheet-bg",
+    rgbaColor(tokens.elevatedOverlayHigh, isDark ? sheet.darkFillAlpha : sheet.lightFillAlpha)
+  );
+  root.style.setProperty("--glass-tier-sheet-opaque", tokens.elevatedOverlayHigh);
+  root.style.setProperty("--glass-tier-sheet-blur", `blur(${sheet.blurPx}px) saturate(${sheet.saturate})`);
+  root.style.setProperty(
+    "--glass-tier-sheet-wash",
+    `radial-gradient(circle at 20% 0%, ${rgbaColor(tintHex, sheetTintAlpha)}, transparent 65%)`
+  );
+
+  // Tier 4: modalDialog
+  root.style.setProperty(
+    "--glass-tier-modal-bg",
+    rgbaColor(tokens.elevatedOverlayHighest, isDark ? modal.darkFillAlpha : modal.lightFillAlpha)
+  );
+  root.style.setProperty("--glass-tier-modal-opaque", tokens.elevatedOverlayHighest);
+  root.style.setProperty("--glass-tier-modal-blur", `blur(${modal.blurPx}px) saturate(${modal.saturate})`);
+  root.style.setProperty(
+    "--glass-tier-modal-wash",
+    `radial-gradient(circle at 20% 0%, ${rgbaColor(tintHex, modalTintAlpha)}, transparent 65%)`
+  );
+
+  // Shared glass rim & specular highlight tokens
   root.style.setProperty(
     "--glass-bg",
-    isDark ? colorMix(surface, 0.72) : colorMix(surface, 0.66)
+    rgbaColor(tokens.elevatedOverlay, isDark ? toolbar.darkFillAlpha : toolbar.lightFillAlpha)
   );
   root.style.setProperty(
     "--glass-line",
-    isDark ? colorMix(outlineVariant, 0.72) : colorMix(outlineVariant, 0.86)
+    isDark ? rgbaColor(tokens.hairlineSeparator, 0.55) : rgbaColor(tokens.hairlineSeparator, 0.85)
+  );
+  root.style.setProperty(
+    "--glass-specular-rim",
+    isDark ? "inset 0 1px 0 0 rgb(255 255 255 / 10%)" : "inset 0 1px 0 0 rgb(255 255 255 / 62%)"
   );
   root.style.setProperty(
     "--glass-highlight",
     isDark
-      ? "linear-gradient(135deg, rgb(255 255 255 / 12%), transparent 48%)"
-      : "linear-gradient(135deg, rgb(255 255 255 / 45%), transparent 48%)"
+      ? "linear-gradient(135deg, rgb(255 255 255 / 11%), transparent 48%)"
+      : "linear-gradient(135deg, rgb(255 255 255 / 48%), transparent 48%)"
   );
 }

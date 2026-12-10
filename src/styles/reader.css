@@ -16,11 +16,12 @@
   right: 18px;
   z-index: 20;
   padding: 12px 20px;
-  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline) 30%, transparent);
+  border: 1px solid var(--glass-line);
   border-radius: 28px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(180%);
-  box-shadow: 0 18px 42px rgb(0 0 0 / 10%);
+  background-color: var(--glass-tier-toolbar-bg);
+  background-image: var(--glass-tier-toolbar-wash);
+  backdrop-filter: var(--glass-tier-toolbar-blur);
+  box-shadow: var(--glass-specular-rim), 0 18px 42px rgb(0 0 0 / 24%);
   transform: translateY(0);
   opacity: 1;
   transition:
@@ -147,7 +148,10 @@
   overflow: hidden;
   padding: 0;
   border-right: 0;
-  background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
+  background-color: var(--glass-tier-sheet-bg);
+  background-image: var(--glass-tier-sheet-wash);
+  backdrop-filter: var(--glass-tier-sheet-blur);
+  box-shadow: var(--glass-specular-rim);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -1974,11 +1978,12 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 60%, transparent);
+  background-color: var(--glass-tier-toolbar-bg);
+  background-image: var(--glass-tier-toolbar-wash);
+  backdrop-filter: var(--glass-tier-toolbar-blur);
+  border: 1px solid var(--glass-line);
   border-radius: 14px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  box-shadow: var(--glass-specular-rim), 0 12px 32px rgb(0 0 0 / 28%);
   user-select: none;
   animation: selection-menu-appear 120ms var(--ease-soft);
 }
@@ -2213,11 +2218,12 @@
   align-items: center;
   gap: 6px;
   padding: 10px 16px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 60%, transparent);
+  background-color: var(--glass-tier-toolbar-bg);
+  background-image: var(--glass-tier-toolbar-wash);
+  backdrop-filter: var(--glass-tier-toolbar-blur);
+  border: 1px solid var(--glass-line);
   border-radius: 999px;
-  box-shadow: 0 8px 32px rgb(0 0 0 / 22%);
+  box-shadow: var(--glass-specular-rim), 0 12px 32px rgb(0 0 0 / 28%);
   animation: tts-bar-appear 200ms var(--ease-soft);
   white-space: nowrap;
 }
@@ -2283,12 +2289,15 @@
 }
 
 .dialog-card {
-  background: var(--md-sys-color-surface-container-high, #fff);
+  background-color: var(--glass-tier-modal-bg);
+  background-image: var(--glass-tier-modal-wash);
+  backdrop-filter: var(--glass-tier-modal-blur);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-lg);
   padding: 28px 28px 20px;
   max-width: 380px;
   width: 90%;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 22%);
+  box-shadow: var(--glass-specular-rim), 0 20px 60px rgb(0 0 0 / 36%);
   display: flex;
   flex-direction: column;
   gap: 10px;

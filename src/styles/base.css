@@ -20,9 +20,26 @@
   --shadow-soft: 0 18px 46px rgb(37 55 69 / 10%);
   --shadow-tight: 0 10px 26px rgb(37 55 69 / 10%);
   --shadow-paper: 0 16px 34px rgb(37 55 69 / 14%);
-  --glass-bg: color-mix(in oklab, var(--md-sys-color-surface) 62%, transparent);
+  --glass-bg: color-mix(in oklab, var(--md-sys-color-surface) 74%, transparent);
   --glass-line: color-mix(in oklab, white 42%, var(--md-sys-color-outline-variant));
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 62%);
   --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 45%), transparent 48%);
+  --glass-tier-chrome-bg: var(--glass-bg);
+  --glass-tier-chrome-opaque: var(--md-sys-color-surface-container);
+  --glass-tier-chrome-blur: blur(22px) saturate(1.35);
+  --glass-tier-chrome-wash: none;
+  --glass-tier-toolbar-bg: var(--glass-bg);
+  --glass-tier-toolbar-opaque: var(--md-sys-color-surface-container);
+  --glass-tier-toolbar-blur: blur(28px) saturate(1.65);
+  --glass-tier-toolbar-wash: none;
+  --glass-tier-sheet-bg: var(--glass-bg);
+  --glass-tier-sheet-opaque: var(--md-sys-color-surface-container-high);
+  --glass-tier-sheet-blur: blur(30px) saturate(1.55);
+  --glass-tier-sheet-wash: none;
+  --glass-tier-modal-bg: var(--glass-bg);
+  --glass-tier-modal-opaque: var(--md-sys-color-surface-container-highest);
+  --glass-tier-modal-blur: blur(34px) saturate(1.6);
+  --glass-tier-modal-wash: none;
   --reader-placeholder-tint: color-mix(in oklab, var(--reader-accent) 12%, var(--reader-paper));
   --reader-placeholder-glow: color-mix(in oklab, var(--reader-warm) 22%, transparent);
   --reader-placeholder-line: color-mix(in oklab, var(--reader-ink) 8%, transparent);
@@ -64,22 +81,34 @@
 
 :root[data-theme="natsumatsuri"] {
   color-scheme: dark;
-  --md-sys-color-primary: #ffb64d;
-  --md-sys-color-on-primary: #211404;
-  --md-sys-color-secondary: #ff8177;
-  --md-sys-color-tertiary: #b69cf3;
-  --md-sys-color-surface: #17203f;
-  --md-sys-color-surface-container: #202b52;
-  --md-sys-color-outline-variant: #485579;
-  --reader-bg: #101831;
-  --reader-ink: #f8eddd;
-  --reader-muted: #bac3dd;
-  --reader-accent: #ffb64d;
-  --reader-warm: #ff8177;
-  --reader-paper: #18213f;
+  --md-sys-color-primary: #ffb86e;
+  --md-sys-color-primary-rgb: 255, 184, 110;
+  --md-sys-color-on-primary: #492900;
+  --md-sys-color-secondary: #c2c6d9;
+  --md-sys-color-secondary-container: #414656;
+  --md-sys-color-tertiary: #cac6be;
+  --md-sys-color-surface: #171b26;
+  --md-sys-color-surface-variant: #313540;
+  --md-sys-color-surface-container-lowest: #0a0e18;
+  --md-sys-color-surface-container: #1b1f2a;
+  --md-sys-color-surface-container-high: #262a35;
+  --md-sys-color-surface-container-highest: #313540;
+  --md-sys-color-on-surface: #dfe2f1;
+  --md-sys-color-on-surface-variant: #d7c3b2;
+  --md-sys-color-outline: #9f8e7e;
+  --md-sys-color-outline-variant: #524437;
+  --md-sys-color-inverse-surface: #dfe2f1;
+  --md-sys-color-inverse-on-surface: #2c303b;
+  --md-sys-color-error: #ffb4ab;
+  --reader-bg: #0f131d;
+  --reader-ink: #dfe2f1;
+  --reader-muted: #d7c3b2;
+  --reader-accent: #ffb86e;
+  --reader-warm: #cac6be;
+  --reader-paper: #171b26;
   --cover-shade: rgb(5 9 22 / 78%);
-  --shadow-soft: 0 24px 70px rgb(0 0 0 / 24%);
-  --shadow-tight: 0 10px 28px rgb(0 0 0 / 24%);
+  --shadow-soft: 0 24px 70px rgb(0 0 0 / 34%);
+  --shadow-tight: 0 10px 28px rgb(0 0 0 / 32%);
 }
 
 :root[data-theme="google-night"] {
@@ -139,11 +168,40 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
-.gooey-filter {
-  position: fixed;
-  width: 0;
-  height: 0;
-  pointer-events: none;
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-tier-chrome-bg: var(--glass-tier-chrome-opaque);
+    --glass-tier-chrome-blur: none;
+    --glass-tier-chrome-wash: none;
+    --glass-tier-toolbar-bg: var(--glass-tier-toolbar-opaque);
+    --glass-tier-toolbar-blur: none;
+    --glass-tier-toolbar-wash: none;
+    --glass-tier-sheet-bg: var(--glass-tier-sheet-opaque);
+    --glass-tier-sheet-blur: none;
+    --glass-tier-sheet-wash: none;
+    --glass-tier-modal-bg: var(--glass-tier-modal-opaque);
+    --glass-tier-modal-blur: none;
+    --glass-tier-modal-wash: none;
+    --glass-bg: var(--md-sys-color-surface-container);
+    --glass-line: var(--md-sys-color-outline);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --glass-line: var(--md-sys-color-outline);
+    --md-sys-color-outline-variant: var(--md-sys-color-outline);
+  }
+
+  :root[data-theme-mode="dark"] {
+    --reader-ink: #ffffff;
+    --md-sys-color-on-surface: #ffffff;
+  }
+
+  :root[data-theme-mode="light"] {
+    --reader-ink: #091016;
+    --md-sys-color-on-surface: #091016;
+  }
 }
 
 .app-shell {
@@ -162,9 +220,11 @@ input:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 28px 10px 18px;
-  border-right: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 70%, transparent);
-  background: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(1.35);
+  border-right: 1px solid var(--glass-line);
+  background-color: var(--glass-tier-chrome-bg);
+  background-image: var(--glass-tier-chrome-wash);
+  backdrop-filter: var(--glass-tier-chrome-blur);
+  box-shadow: var(--glass-specular-rim);
   -webkit-app-region: drag;
 }
 
@@ -671,8 +731,7 @@ input:focus-visible {
 
 .gooey-dots {
   display: flex;
-  gap: 3px;
-  filter: url("#gooey");
+  gap: 6px;
 }
 
 .gooey-dots i {

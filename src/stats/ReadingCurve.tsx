@@ -6,11 +6,11 @@ interface Props {
 }
 
 const VIEW_WIDTH = 400;
-const VIEW_HEIGHT = 120;
-const PAD_LEFT = 4;
-const PAD_RIGHT = 4;
-const PAD_TOP = 10;
-const PAD_BOTTOM = 20;
+const VIEW_HEIGHT = 100;
+const PAD_LEFT = 0;
+const PAD_RIGHT = 0;
+const PAD_TOP = 8;
+const PAD_BOTTOM = 4;
 
 function toDateStr(d: Date): string {
   const y = d.getFullYear();
@@ -30,7 +30,7 @@ function yFor(minutes: number, maxVal: number, chartHeight: number): number {
 const LABEL_INDICES = [0, 5, 10, 15, 20, 25, 29];
 
 export function ReadingCurve({ data }: Props) {
-  const { points, polygonPoints, days, chartDims } = useMemo(() => {
+  const { points, polygonPoints, days } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -69,54 +69,57 @@ export function ReadingCurve({ data }: Props) {
       points: builtPoints,
       polygonPoints: builtPolygon,
       days: builtDays,
-      chartDims: { chartWidth, chartHeight, n, maxVal },
     };
   }, [data]);
 
   return (
-    <svg
-      width="100%"
-      height={VIEW_HEIGHT}
-      viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="Reading trend last 30 days"
-      style={{ display: "block" }}
-    >
-      {/* Filled area */}
-      <polygon
-        points={polygonPoints}
-        fill="var(--md-sys-color-primary, #1565c0)"
-        opacity={0.12}
-      />
+    <div className="reading-curve">
+      <svg
+        className="reading-curve-svg"
+        width="100%"
+        height={VIEW_HEIGHT}
+        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Reading trend last 30 days"
+        style={{ display: "block" }}
+      >
+        {/* Filled area */}
+        <polygon
+          points={polygonPoints}
+          fill="var(--md-sys-color-primary, #1565c0)"
+          opacity={0.12}
+        />
 
-      {/* Line */}
-      <polyline
-        points={points}
-        stroke="var(--md-sys-color-primary, #1565c0)"
-        strokeWidth="2"
-        fill="none"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
+        {/* Line */}
+        <polyline
+          points={points}
+          stroke="var(--md-sys-color-primary, #1565c0)"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+          fill="none"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </svg>
 
-      {/* X-axis labels */}
-      {LABEL_INDICES.map((i) => {
-        const x = xFor(i, chartDims.n, chartDims.chartWidth);
-        const label = days[i].date.slice(5);
-        return (
-          <text
-            key={i}
-            x={x}
-            y={VIEW_HEIGHT - 4}
-            fontSize="9"
-            textAnchor="middle"
-            fill="var(--md-sys-color-on-surface-variant, #666)"
-          >
-            {label}
-          </text>
-        );
-      })}
-    </svg>
+      {/* X-axis labels rendered as crisp HTML below the scalable SVG */}
+      <div className="reading-curve-axis" aria-hidden="true">
+        {LABEL_INDICES.map((i, idx) => {
+          const label = days[i].date.slice(5);
+          const alignClass =
+            idx === 0
+              ? " reading-curve-label-start"
+              : idx === LABEL_INDICES.length - 1
+                ? " reading-curve-label-end"
+                : "";
+          return (
+            <span key={i} className={`reading-curve-label${alignClass}`}>
+              {label}
+            </span>
+          );
+        })}
+      </div>
+    </div>
   );
 }

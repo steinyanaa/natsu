@@ -86,24 +86,30 @@ export function HeatmapCalendar({ data }: Props) {
 
   return (
     <svg
-      width={SVG_WIDTH}
-      height={SVG_HEIGHT}
+      className="heatmap-calendar-svg"
+      width="100%"
+      height="auto"
+      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
       role="img"
       aria-label="Reading heatmap calendar"
-      style={{ display: "block" }}
+      style={{ display: "block", width: "100%", height: "auto", minWidth: "520px" }}
     >
       {/* Month labels */}
-      {monthLabels.map(({ col, label }) => (
-        <text
-          key={`month-${col}`}
-          x={col * STEP}
-          y={LABEL_HEIGHT - 4}
-          fontSize="9"
-          fill="var(--md-sys-color-on-surface-variant, #666)"
-        >
-          {label}
-        </text>
-      ))}
+      {monthLabels.map(({ col, label }) => {
+        const alignEnd = col >= COLS - 2;
+        return (
+          <text
+            key={`month-${col}`}
+            x={alignEnd ? SVG_WIDTH : col * STEP}
+            y={LABEL_HEIGHT - 4}
+            fontSize="9"
+            textAnchor={alignEnd ? "end" : "start"}
+            fill="var(--md-sys-color-on-surface-variant, #666)"
+          >
+            {label}
+          </text>
+        );
+      })}
 
       {/* Cells */}
       {cells.map(({ col, row, date, minutes }) => {
@@ -121,7 +127,7 @@ export function HeatmapCalendar({ data }: Props) {
               fill={fill}
               opacity={opacity}
             >
-              <title>{date} · 读了 {minutes} 分钟</title>
+              <title>{`${date} · 读了 ${minutes} 分钟`}</title>
             </rect>
           </g>
         );

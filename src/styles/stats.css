@@ -96,6 +96,76 @@
   margin: 0;
 }
 
+.stats-heatmap,
+.stats-curve {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stats-heatmap-scroll {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.heatmap-calendar-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 520px;
+}
+
+.reading-curve {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.reading-curve-svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.reading-curve-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-sys-color-on-surface-variant, #666);
+  user-select: none;
+}
+
+.reading-curve-label {
+  white-space: nowrap;
+  text-align: center;
+}
+
+.reading-curve-label-start {
+  text-align: left;
+}
+
+.reading-curve-label-end {
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .stats-view {
+    padding: 16px 12px;
+    gap: 18px;
+  }
+
+  .stats-bar-row {
+    grid-template-columns: minmax(96px, 128px) minmax(80px, 1fr) 40px;
+    gap: 8px;
+  }
+}
+
 /* ═══ 翻页动画 ══════════════════════════════════════════════════════════════ */
 .page-turn-fade-out {
   animation: page-fade-out 130ms ease forwards;

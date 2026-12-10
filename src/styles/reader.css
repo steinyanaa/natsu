@@ -1655,6 +1655,10 @@
     flex-direction: column;
   }
 
+  .library-title {
+    align-self: flex-start;
+  }
+
   .header-actions {
     width: 100%;
     min-width: 0;

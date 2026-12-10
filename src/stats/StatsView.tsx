@@ -1,5 +1,5 @@
 import { Flame } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { createTranslator } from "../i18n";
 import { HeatmapCalendar } from "./HeatmapCalendar";
 import { ReadingCurve } from "./ReadingCurve";
@@ -18,6 +18,14 @@ export function StatsView({
   const [goalStats, setGoalStats] = useState<GoalStats | null>(null);
   const [dailyStats, setDailyStats] = useState<DailyReadingStat[]>([]);
   const [sessionCpm, setSessionCpm] = useState(0);
+  const heatmapScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = heatmapScrollRef.current;
+    if (el) {
+      el.scrollLeft = el.scrollWidth - el.clientWidth;
+    }
+  }, [dailyStats]);
 
   useEffect(() => {
     let mounted = true;
@@ -131,7 +139,7 @@ export function StatsView({
       )}
       <div className="stats-heatmap">
         <p className="stats-section-label">{t("heatmapTitle")}</p>
-        <div style={{ overflowX: "auto" }}>
+        <div ref={heatmapScrollRef} className="stats-heatmap-scroll">
           <HeatmapCalendar data={dailyStats} />
         </div>
       </div>

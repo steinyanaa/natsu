@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "verify": "npm run typecheck && npm run test:unit",
     "build": "npm run build:electron && vite build",
-    "build:ci": "npm run verify && npm run build",
+    "check:bundle": "node scripts/check-startup-bundle.mjs",
+    "build:ci": "npm run verify && npm run build && npm run check:bundle",
     "start": "npm run build && electron .",
     "dist": "npm run build:ci && electron-builder"
   },
@@ -55,7 +56,6 @@
   "dependencies": {
     "@lingo-reader/mobi-parser": "^0.4.6",
     "@material/material-color-utilities": "^0.4.0",
-    "@material/web": "^2.4.1",
     "@zip.js/zip.js": "^2.8.26",
     "electron-store": "^11.0.2",
     "lucide-react": "^1.11.0",

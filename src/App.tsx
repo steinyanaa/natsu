@@ -1,27 +1,31 @@
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
   FolderOpen,
   FolderPlus,
   Globe2,
   Library,
   Plus,
-  Search,
   Settings,
   Trash2,
   X
 } from "lucide-react";
 import type * as React from "react";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createTranslator } from "./i18n";
+import { computeRailScrollFade, type RailScrollFadeState } from "./app/railScrollFade";
 
 import { OpenBookTransition } from "./reader/OpenBookTransition";
+import { LiveStatus } from "./components/LiveStatus";
+import { SearchInput } from "./components/SearchInput";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
 import { LoadingStrip } from "./reader/ReaderState";
 import { applyReaderTheme } from "./themeEngine";
 import { extractSeedFromImage } from "./reader/coverThemeColor";
 import type { BookRecord, Collection, ReaderPreferences } from "./types";
+import { extractDroppedFilePaths } from "./app/droppedFilePaths";
 import { useLibrary } from "./app/useLibrary";
 import { useReaderNavigation } from "./app/useReaderNavigation";
 import { useCovers } from "./app/useCovers";
@@ -32,6 +36,7 @@ import { EmptyShelf } from "./bookshelf/EmptyShelf";
 import { EditMetaDialog } from "./bookshelf/EditMetaDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
+import { TextInputDialog } from "./components/TextInputDialog";
 import { StatsView } from "./stats/StatsView";
 import { OnlineSearchPanelManaged } from "./online/OnlineSearchPanel";
 
@@ -77,6 +82,7 @@ const fallbackPreferences: ReaderPreferences = {
   pageTurnDistance: "normal",
   readerChromeDelayMs: 2400,
   immersive: false,
+  singleKeyShortcuts: true,
   preferencesVersion: 6,
   dailyGoalMinutes: 30,
   dictionaryEnabled: true,
@@ -124,7 +130,8 @@ function normalizePreferences(preferences?: Partial<ReaderPreferences>): ReaderP
     },
     preloadIntensity: preferences?.preloadIntensity ?? defaults.preloadIntensity,
     pageTurnDistance: preferences?.pageTurnDistance ?? defaults.pageTurnDistance,
-    readerChromeDelayMs: preferences?.readerChromeDelayMs ?? defaults.readerChromeDelayMs
+    readerChromeDelayMs: preferences?.readerChromeDelayMs ?? defaults.readerChromeDelayMs,
+    singleKeyShortcuts: preferences?.singleKeyShortcuts ?? defaults.singleKeyShortcuts
   };
 }
 
@@ -177,7 +184,6 @@ export function App() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchConfirm, setBatchConfirm] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [newColName, setNewColName] = useState("");
   const [newColMode, setNewColMode] = useState(false);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -192,6 +198,34 @@ export function App() {
     toggleBookInCollection,
     batchRemoveBooks: batchRemoveBooksHook
   } = useLibrary();
+
+  const railCollectionsRef = useRef<HTMLDivElement | null>(null);
+  const [railFade, setRailFade] = useState<RailScrollFadeState>({
+    fadeTop: false,
+    fadeBottom: false
+  });
+
+  const syncRailFade = useCallback(() => {
+    const el = railCollectionsRef.current;
+    if (!el) return;
+    const next = computeRailScrollFade({
+      scrollTop: el.scrollTop,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight
+    });
+    setRailFade((prev) =>
+      prev.fadeTop === next.fadeTop && prev.fadeBottom === next.fadeBottom ? prev : next
+    );
+  }, []);
+
+  useEffect(() => {
+    syncRailFade();
+    const el = railCollectionsRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncRailFade);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [collections.length, syncRailFade]);
 
   const { activeBook, setActiveBook, openingCoverRect, setOpeningCoverRect, openBook: openBookHook } =
     useReaderNavigation(preferences);
@@ -223,11 +257,12 @@ export function App() {
   useApplyPreferences(preferences);
   useEveningMode(preferences);
 
+  const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
+
   useEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     let cancelled = false;
-    const activeCoverUrl = activeBook ? coverUrls.get(activeBook.id) : undefined;
 
     const apply = async () => {
       if (preferences.coverTheme && activeBook && activeCoverUrl) {
@@ -247,7 +282,7 @@ export function App() {
       cancelled = true;
       media.removeEventListener("change", apply);
     };
-  }, [activeBook, coverUrls, preferences]);
+  }, [activeBook, activeCoverUrl, preferences]);
 
   const t = useMemo(() => createTranslator(preferences.language), [preferences.language]);
   const recentBook = useMemo(
@@ -309,6 +344,16 @@ export function App() {
     });
   }, [openBookHook, setBooks]);
 
+  const handleSelectBook = useCallback((id: string, ctrl: boolean) => {
+    if (ctrl) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+      });
+    }
+  }, []);
+
   // 弹确认框
   const removeBook = useCallback((book: BookRecord) => {
     setConfirmBook(book);
@@ -317,9 +362,9 @@ export function App() {
   // 确认后实际删除
   const confirmRemoveBook = useCallback(
     async (book: BookRecord) => {
-      setConfirmBook(undefined);
       const nextBooks = await window.readerApi.removeBook(book.id);
       setBooks(nextBooks);
+      setConfirmBook(undefined);
       if (activeBook?.id === book.id) {
         setActiveBook(undefined);
       }
@@ -342,11 +387,10 @@ export function App() {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setDragActive(false);
-    const paths: string[] = [];
-    for (const file of Array.from(e.dataTransfer.files)) {
-      const p = (file as File & { path?: string }).path;
-      if (p) paths.push(p);
-    }
+    const paths = extractDroppedFilePaths(
+      e.dataTransfer.files,
+      (file) => window.readerApi.getPathForFile(file)
+    );
     if (!paths.length) return;
     setImporting(true);
     try {
@@ -392,11 +436,6 @@ export function App() {
         e.preventDefault();
         setCommandOpen((v) => !v);
       }
-      if (e.key === "Escape") {
-        setCommandOpen(false);
-        setNewColMode(false);
-        setBatchConfirm(false);
-      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -434,103 +473,111 @@ export function App() {
   return (
     <main
       className="app-shell"
+      tabIndex={-1}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <svg className="gooey-filter" aria-hidden="true">
-        <filter id="gooey">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
-          <feColorMatrix
-            in="blur"
-            mode="matrix"
-            values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 20 -9"
-            result="gooey"
-          />
-          <feComposite in="SourceGraphic" in2="gooey" operator="atop" />
-        </filter>
-      </svg>
-
       <aside className="side-rail" aria-label={t("library")}>
-        <div className="brand-mark" aria-hidden="true">
-          夏
-        </div>
-        <div className="rail-rule" aria-hidden="true" />
-        <button
-          className={`rail-item ${section === "library" && !activeCollectionId ? "active" : ""}`}
-          title={t("library")}
-          onClick={() => { setSection("library"); setActiveCollectionId(null); }}
-        >
-          <Library size={21} />
-          <span>{t("library")}</span>
-        </button>
-        <button
-          className={`rail-item ${section === "recent" ? "active" : ""}`}
-          title={t("recent")}
-          onClick={() => { setSection("recent"); setActiveCollectionId(null); }}
-        >
-          <BookOpen size={21} />
-          <span>{t("recent")}</span>
-        </button>
-        <button
-          className={`rail-item ${section === "stats" ? "active" : ""}`}
-          title={t("stats")}
-          onClick={() => { setSection("stats"); setActiveCollectionId(null); }}
-        >
-          <BarChart3 size={21} />
-          <span>{t("stats")}</span>
-        </button>
-        {collections.length > 0 && <div className="rail-rule" aria-hidden="true" />}
-        {collections.map((col) => (
+        <div className="rail-top">
+          <div className="brand-mark" aria-hidden="true">
+            夏
+          </div>
+          <div className="rail-rule" aria-hidden="true" />
           <button
-            key={col.id}
-            className={`rail-item rail-item-collection ${activeCollectionId === col.id ? "active" : ""}`}
-            title={col.name}
-            onClick={() => { setActiveCollectionId(col.id); setSection("library"); }}
+            type="button"
+            className={`rail-item ${section === "library" && !activeCollectionId ? "active" : ""}`}
+            title={t("library")}
+            onClick={() => { setSection("library"); setActiveCollectionId(null); }}
           >
-            <FolderOpen size={21} />
-            <span>{col.name}</span>
+            <Library size={21} />
+            <span>{t("library")}</span>
           </button>
-        ))}
-        <button
-          className="rail-item rail-item-add-col"
-          title={t("newCollection")}
-          onClick={() => setNewColMode(true)}
+          <button
+            type="button"
+            className={`rail-item ${section === "recent" ? "active" : ""}`}
+            title={t("recent")}
+            onClick={() => { setSection("recent"); setActiveCollectionId(null); }}
+          >
+            <BookOpen size={21} />
+            <span>{t("recent")}</span>
+          </button>
+          <button
+            type="button"
+            className={`rail-item ${section === "stats" ? "active" : ""}`}
+            title={t("stats")}
+            onClick={() => { setSection("stats"); setActiveCollectionId(null); }}
+          >
+            <BarChart3 size={21} />
+            <span>{t("stats")}</span>
+          </button>
+        </div>
+
+        {collections.length > 0 && <div className="rail-rule rail-zone-rule" aria-hidden="true" />}
+
+        <div
+          ref={railCollectionsRef}
+          className="rail-collections"
+          data-fade-top={railFade.fadeTop ? "true" : "false"}
+          data-fade-bottom={railFade.fadeBottom ? "true" : "false"}
+          onScroll={syncRailFade}
+          aria-label={t("collections")}
         >
-          <Plus size={18} />
-          <span>{t("newCollection")}</span>
-        </button>
-        <div className="rail-spacer" aria-hidden="true" />
-        <button
-          className="rail-item rail-item-bottom"
-          title={t("settings")}
-          onPointerEnter={() => void loadSettingsPanel()}
-          onFocus={() => void loadSettingsPanel()}
-          onClick={toggleSettings}
-        >
-          <Settings size={21} />
-          <span>{t("settings")}</span>
-        </button>
+          {collections.map((col) => (
+            <button
+              type="button"
+              key={col.id}
+              className={`rail-item rail-item-collection ${activeCollectionId === col.id ? "active" : ""}`}
+              title={col.name}
+              onClick={() => { setActiveCollectionId(col.id); setSection("library"); }}
+            >
+              <FolderOpen size={21} />
+              <span>{col.name}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="rail-footer">
+          <div className="rail-rule rail-zone-rule" aria-hidden="true" />
+          <button
+            type="button"
+            className="rail-item rail-item-add-col"
+            title={t("newCollection")}
+            onClick={() => setNewColMode(true)}
+          >
+            <Plus size={18} />
+            <span>{t("newCollection")}</span>
+          </button>
+          <button
+            type="button"
+            className="rail-item rail-item-bottom"
+            title={t("settings")}
+            onPointerEnter={() => void loadSettingsPanel()}
+            onFocus={() => void loadSettingsPanel()}
+            onClick={toggleSettings}
+          >
+            <Settings size={21} />
+            <span>{t("settings")}</span>
+          </button>
+        </div>
       </aside>
 
       <section className="library-view">
         <header className="library-header">
           <div className="library-title">
             <p className="eyebrow library-brand">夏の読書</p>
-            <span className="library-count">
+            <LiveStatus as="span" variant="status" className="library-count">
               {filteredBooks.length} / {books.length}
-            </span>
+            </LiveStatus>
           </div>
 
           <div className="header-actions">
-            <div className="search-box">
-              <Search size={18} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("search")}
-              />
-            </div>
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              label={t("search")}
+              placeholder={t("search")}
+            />
             <button className="primary-button pressable stretch-button" onClick={importBooks}>
               <FolderPlus size={18} />
               <span>{t("import")}</span>
@@ -552,6 +599,7 @@ export function App() {
           <div className="toolbar-left">
             <SegmentedControl
               value={filter}
+              ariaLabel="书籍格式筛选"
               options={[
                 ["all", t("all")],
                 ["novels", t("novels")],
@@ -564,18 +612,22 @@ export function App() {
 
           <div className="toolbar-right">
             {section !== "stats" && section !== "recent" && (
-              <select
-                className="sort-select"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as ShelfSort)}
-                title={t("sortBy")}
-              >
-                <option value="recent">{t("sortRecent")}</option>
-                <option value="title">{t("sortTitle")}</option>
-                <option value="author">{t("sortAuthor")}</option>
-                <option value="progress">{t("sortProgress")}</option>
-                <option value="size">{t("sortSize")}</option>
-              </select>
+              <span className="sort-select-wrap">
+                <select
+                  className="sort-select"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as ShelfSort)}
+                  aria-label={t("sortBy")}
+                  title={t("sortBy")}
+                >
+                  <option value="recent">{t("sortRecent")}</option>
+                  <option value="title">{t("sortTitle")}</option>
+                  <option value="author">{t("sortAuthor")}</option>
+                  <option value="progress">{t("sortProgress")}</option>
+                  <option value="size">{t("sortSize")}</option>
+                </select>
+                <ChevronDown className="sort-select-chevron" size={14} aria-hidden="true" />
+              </span>
             )}
             <ViewMorph value={view} t={t} onChange={setView} />
           </div>
@@ -604,11 +656,10 @@ export function App() {
             className="continue-card pressable"
             type="button"
             onClick={() => void openBook(recentBook)}
-            aria-label={`${t("continueReading")} ${recentBook.title}`}
           >
             <span className="continue-card-kicker">{t("continueReading")}</span>
             <strong>{recentBook.title}</strong>
-            <span>{Math.round((recentBook.progress?.percent ?? 0) * 100)}% 路 {recentBook.format.toUpperCase()}</span>
+            <span>{Math.round((recentBook.progress?.percent ?? 0) * 100)}% · {recentBook.format.toUpperCase()}</span>
           </button>
         ) : null}
 
@@ -625,15 +676,7 @@ export function App() {
             onOpen={openBook}
             onRemove={removeBook}
             onEdit={setEditBook}
-            onSelect={(id, ctrl) => {
-              if (ctrl) {
-                setSelectedIds((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(id)) next.delete(id); else next.add(id);
-                  return next;
-                });
-              }
-            }}
+            onSelect={handleSelectBook}
             onToggleCollection={toggleBookInCollection}
             onRefetchCover={refetchCover}
             fetchingCoverIds={fetchingCoverIds}
@@ -691,48 +734,34 @@ export function App() {
 
       {/* 新建收藏夹对话框 */}
       {newColMode ? (
-        <div className="dialog-backdrop" onClick={() => setNewColMode(false)}>
-          <form
-            className="dialog-card"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (newColName.trim()) {
-                void createCollection(newColName);
-                setNewColName("");
-                setNewColMode(false);
-              }
-            }}
-          >
-            <h3>{t("newCollection")}</h3>
-            <label className="meta-field">
-              <span>{t("collectionName")}</span>
-              <input
-                value={newColName}
-                onChange={(e) => setNewColName(e.target.value)}
-                autoFocus
-                placeholder={t("collectionName")}
-              />
-            </label>
-            <div className="dialog-actions">
-              <button type="button" className="soft-button pressable" onClick={() => { setNewColMode(false); setNewColName(""); }}>{t("cancel")}</button>
-              <button type="submit" className="primary-button pressable">{t("saveChanges")}</button>
-            </div>
-          </form>
-        </div>
+        <TextInputDialog
+          title={t("newCollection")}
+          placeholder={t("collectionName")}
+          confirmLabel={t("saveChanges")}
+          cancelLabel={t("cancel")}
+          onConfirm={(name) => {
+            if (name.trim()) {
+              void createCollection(name);
+              setNewColMode(false);
+            }
+          }}
+          onCancel={() => setNewColMode(false)}
+        />
       ) : null}
 
       {/* 批量操作浮动栏 */}
-      {selectedIds.size > 0 ? (
-        <div className="batch-bar">
-          <span className="batch-count">{selectedIds.size} 本已选</span>
-          <button className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
-          <button className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
-            <Trash2 size={16} />
-            <span>{t("batchDelete")}</span>
-          </button>
-        </div>
-      ) : null}
+      <LiveStatus as="div" variant="status" className="batch-bar" aria-label="批量操作栏">
+        {selectedIds.size > 0 ? (
+          <>
+            <span className="batch-count">{selectedIds.size} 本已选</span>
+            <button type="button" className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
+            <button type="button" className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
+              <Trash2 size={16} />
+              <span>{t("batchDelete")}</span>
+            </button>
+          </>
+        ) : null}
+      </LiveStatus>
 
       {/* 批量删除确认 */}
       {batchConfirm ? (

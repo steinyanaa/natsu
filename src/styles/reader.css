@@ -5,6 +5,7 @@
   position: relative;
   overflow: hidden;
   background: var(--reader-bg);
+  color: var(--reader-ink);
 }
 
 .reader-toolbar {
@@ -1620,9 +1621,9 @@
   gap: 6px;
   min-width: 220px;
   padding: 16px 18px;
-  border: 1px solid color-mix(in oklab, var(--reader-sepia) 22%, transparent);
+  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 85%, transparent);
   border-radius: 18px;
-  background: color-mix(in oklab, var(--reader-paper) 86%, white 14%);
+  background: color-mix(in oklab, var(--reader-paper) 86%, var(--md-sys-color-surface-container-high) 14%);
   box-shadow: var(--shadow-tight);
   color: var(--reader-ink);
   text-align: center;
@@ -1956,51 +1957,195 @@
 
 /* ── Apple 阅读器纸色预设 ── */
 .reader-shell[data-color-preset="paper"] {
+  color-scheme: light;
   --reader-bg: #f8edd8;
   --reader-ink: #2b2116;
-  --reader-muted: #7b684f;
+  --reader-muted: #69563f;
   --reader-paper: #fff7e8;
-  --reader-accent: #8d6a2b;
+  --reader-accent: #73531c;
   --reader-warm: #d8a451;
-  --glass-bg: color-mix(in oklab, var(--reader-paper) 66%, transparent);
-  --glass-line: color-mix(in oklab, var(--reader-accent) 18%, transparent);
+  --md-sys-color-primary: #73531c;
+  --md-sys-color-on-primary: #fffdf7;
+  --md-sys-color-surface: #fff7e8;
+  --md-sys-color-surface-container-lowest: #fffbf2;
+  --md-sys-color-surface-container: #f4e6cc;
+  --md-sys-color-surface-container-high: #ede0c5;
+  --md-sys-color-surface-container-highest: #e5d5b5;
+  --md-sys-color-surface-variant: #e5d5b5;
+  --md-sys-color-outline: #8d785c;
+  --md-sys-color-outline-variant: #d9c7a8;
+  --md-sys-color-on-surface: #2b2116;
+  --md-sys-color-on-surface-variant: #69563f;
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --reader-danger: #b3261e;
+  --segmented-indicator-bg: #fffbf2;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 5px 12px rgb(43 33 22 / 10%);
+  --glass-bg: rgb(255 247 232 / 78%);
+  --glass-line: rgb(115 83 28 / 22%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 62%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 48%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(244 230 204 / 80%);
+  --glass-tier-toolbar-opaque: #f4e6cc;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 5%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(237 224 197 / 86%);
+  --glass-tier-sheet-opaque: #ede0c5;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 5%), transparent 65%);
+  --glass-tier-modal-bg: rgb(255 247 232 / 90%);
+  --glass-tier-modal-opaque: #fff7e8;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(115 83 28 / 4%), transparent 65%);
   --focus-ring-color: #6b4d18;
   --focus-ring-halo: #fff7e8;
 }
 
 .reader-shell[data-color-preset="quiet"] {
+  color-scheme: light;
   --reader-bg: #f5f2eb;
   --reader-ink: #242423;
-  --reader-muted: #74706a;
+  --reader-muted: #605c56;
   --reader-paper: #fffdf7;
-  --reader-accent: #756f66;
+  --reader-accent: #5f5951;
   --reader-warm: #c7b79e;
-  --glass-bg: color-mix(in oklab, var(--reader-paper) 64%, transparent);
-  --glass-line: color-mix(in oklab, var(--reader-accent) 14%, transparent);
+  --md-sys-color-primary: #5f5951;
+  --md-sys-color-on-primary: #fffdf7;
+  --md-sys-color-surface: #fffdf7;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container: #efeae0;
+  --md-sys-color-surface-container-high: #e8e2d6;
+  --md-sys-color-surface-container-highest: #dfd8ca;
+  --md-sys-color-surface-variant: #dfd8ca;
+  --md-sys-color-outline: #857f76;
+  --md-sys-color-outline-variant: #d6cfc2;
+  --md-sys-color-on-surface: #242423;
+  --md-sys-color-on-surface-variant: #605c56;
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --reader-danger: #b3261e;
+  --segmented-indicator-bg: #ffffff;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 5px 12px rgb(36 36 35 / 9%);
+  --glass-bg: rgb(255 253 247 / 78%);
+  --glass-line: rgb(95 89 81 / 20%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 62%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 48%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(239 234 224 / 80%);
+  --glass-tier-toolbar-opaque: #efeae0;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 4%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(232 226 214 / 86%);
+  --glass-tier-sheet-opaque: #e8e2d6;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 4%), transparent 65%);
+  --glass-tier-modal-bg: rgb(255 253 247 / 90%);
+  --glass-tier-modal-opaque: #fffdf7;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(95 89 81 / 3%), transparent 65%);
   --focus-ring-color: #46423c;
   --focus-ring-halo: #fffdf7;
 }
 
 .reader-shell[data-color-preset="gray"] {
+  color-scheme: dark;
   --reader-bg: #2b2b2b;
   --reader-ink: #e5e5e5;
-  --reader-muted: #aeaeb2;
+  --reader-muted: #bcbcc0;
   --reader-paper: #323232;
-  --reader-accent: #aeaeb2;
+  --reader-accent: #c7c7cc;
   --reader-warm: #636366;
+  --md-sys-color-primary: #c7c7cc;
+  --md-sys-color-on-primary: #1c1c1e;
+  --md-sys-color-surface: #323232;
+  --md-sys-color-surface-container-lowest: #232323;
+  --md-sys-color-surface-container: #38383a;
+  --md-sys-color-surface-container-high: #404042;
+  --md-sys-color-surface-container-highest: #48484a;
+  --md-sys-color-surface-variant: #48484a;
+  --md-sys-color-outline: #8e8e93;
+  --md-sys-color-outline-variant: #545458;
+  --md-sys-color-on-surface: #e5e5e5;
+  --md-sys-color-on-surface-variant: #bcbcc0;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --reader-danger: #ffb4ab;
+  --segmented-indicator-bg: #404042;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 6px 16px rgb(0 0 0 / 32%);
+  --glass-bg: rgb(56 56 58 / 78%);
+  --glass-line: rgb(255 255 255 / 14%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 10%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 10%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(56 56 58 / 80%);
+  --glass-tier-toolbar-opaque: #38383a;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 5%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(64 64 66 / 84%);
+  --glass-tier-sheet-opaque: #404042;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 5%), transparent 65%);
+  --glass-tier-modal-bg: rgb(72 72 74 / 88%);
+  --glass-tier-modal-opaque: #48484a;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
   --focus-ring-color: #d6d6dc;
   --focus-ring-halo: #2b2b2b;
 }
 
 .reader-shell[data-color-preset="night"] {
+  color-scheme: dark;
   --reader-bg: #000000;
-  --reader-ink: #d4d4d4;
-  --reader-muted: #8e8e93;
+  --reader-ink: #e0e0e0;
+  --reader-muted: #9e9ea4;
   --reader-paper: #0d0d0d;
-  --reader-accent: #8e8e93;
+  --reader-accent: #aeaeb4;
   --reader-warm: #48484a;
+  --md-sys-color-primary: #aeaeb4;
+  --md-sys-color-on-primary: #111113;
+  --md-sys-color-surface: #141416;
+  --md-sys-color-surface-container-lowest: #000000;
+  --md-sys-color-surface-container: #1a1a1d;
+  --md-sys-color-surface-container-high: #222226;
+  --md-sys-color-surface-container-highest: #2b2b30;
+  --md-sys-color-surface-variant: #2b2b30;
+  --md-sys-color-outline: #7c7c82;
+  --md-sys-color-outline-variant: #38383d;
+  --md-sys-color-on-surface: #e0e0e0;
+  --md-sys-color-on-surface-variant: #9e9ea4;
+  --md-sys-color-error: #f28b82;
+  --md-sys-color-on-error: #690005;
+  --reader-danger: #f28b82;
+  --segmented-indicator-bg: #222226;
+  --segmented-indicator-shadow:
+    var(--glass-specular-rim),
+    0 6px 16px rgb(0 0 0 / 38%);
+  --glass-bg: rgb(26 26 29 / 80%);
+  --glass-line: rgb(255 255 255 / 12%);
+  --glass-specular-rim: inset 0 1px 0 0 rgb(255 255 255 / 10%);
+  --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 9%), transparent 48%);
+  --glass-tier-toolbar-bg: rgb(26 26 29 / 80%);
+  --glass-tier-toolbar-opaque: #1a1a1d;
+  --glass-tier-toolbar-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
+  --glass-tier-sheet-bg: rgb(34 34 38 / 84%);
+  --glass-tier-sheet-opaque: #222226;
+  --glass-tier-sheet-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 4%), transparent 65%);
+  --glass-tier-modal-bg: rgb(43 43 48 / 88%);
+  --glass-tier-modal-opaque: #2b2b30;
+  --glass-tier-modal-wash: radial-gradient(circle at 20% 0%, rgb(255 255 255 / 3%), transparent 65%);
   --focus-ring-color: #b8b8be;
   --focus-ring-halo: #000000;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .reader-shell[data-color-preset] {
+    --glass-tier-toolbar-bg: var(--glass-tier-toolbar-opaque);
+    --glass-tier-toolbar-blur: none;
+    --glass-tier-toolbar-wash: none;
+    --glass-tier-sheet-bg: var(--glass-tier-sheet-opaque);
+    --glass-tier-sheet-blur: none;
+    --glass-tier-sheet-wash: none;
+    --glass-tier-modal-bg: var(--glass-tier-modal-opaque);
+    --glass-tier-modal-blur: none;
+    --glass-tier-modal-wash: none;
+    --glass-bg: var(--md-sys-color-surface-container);
+    --glass-line: var(--md-sys-color-outline);
+  }
 }
 
 /* ── 亮度遮罩 ── */

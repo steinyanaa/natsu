@@ -85,6 +85,7 @@ export function applyReaderTheme(
   root.style.setProperty("--md-sys-color-tertiary", tertiary);
   root.style.setProperty("--md-sys-color-surface", surface);
   root.style.setProperty("--md-sys-color-surface-container", surfaceContainer);
+  root.style.setProperty("--md-sys-color-outline", hexFromArgb(scheme.outline ?? scheme.outlineVariant));
   root.style.setProperty("--md-sys-color-outline-variant", outlineVariant);
   root.style.setProperty("--reader-bg", background);
   root.style.setProperty("--reader-ink", onSurface);

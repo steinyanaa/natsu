@@ -381,10 +381,28 @@
   display: none;
 }
 
-.book-shelf.grid .book-actions .icon-button {
-  background: rgb(255 255 255 / 76%);
-  color: #20313a;
-  backdrop-filter: blur(14px);
+.book-shelf.grid .book-actions .adaptive-glass-capsule.icon-button {
+  border-radius: 999px;
+  color: var(--glass-ink);
+  background: color-mix(
+    in oklab,
+    var(--glass-solid-bg) calc(var(--glass-backing-boost, 0) * 28%),
+    var(--glass-bg)
+  );
+  border: 1px solid var(--glass-rim);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-specular);
+  transition:
+    transform var(--motion-fast) var(--ease-spring),
+    background var(--motion-fast) var(--ease-soft),
+    border-color var(--motion-fast) var(--ease-soft);
+}
+
+.book-shelf.grid .book-actions .adaptive-glass-capsule.icon-button:hover {
+  transform: scale(1.06);
 }
 
 .compact-action {

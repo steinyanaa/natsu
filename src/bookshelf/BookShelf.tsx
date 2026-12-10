@@ -8,7 +8,9 @@ import {
   Trash2
 } from "lucide-react";
 import type * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
+import { classifyCoverEdgeTone, sampleElementEdgeLuminance } from "../reader/edgeLuminance";
 import type { createTranslator } from "../i18n";
 import type { BookRecord, Collection, ReaderProgress } from "../types";
 import type { ShelfView } from "./useBookShelf";
@@ -27,7 +29,15 @@ function percentLabel(progress?: ReaderProgress): string {
   return `${Math.max(0, Math.min(100, Math.round(progress.percent * 100)))}%`;
 }
 
-function BookCover({ book, coverUrl }: { book: BookRecord; coverUrl?: string }) {
+function BookCover({
+  book,
+  coverUrl,
+  onEdgeTone
+}: {
+  book: BookRecord;
+  coverUrl?: string;
+  onEdgeTone?: (bookId: string, tone: "light" | "dark") => void;
+}) {
   const hue = book.coverSeed % 360;
 
   return (
@@ -41,7 +51,16 @@ function BookCover({ book, coverUrl }: { book: BookRecord; coverUrl?: string }) 
       }
     >
       {coverUrl ? (
-        <img className="cover-art" src={coverUrl} alt="" />
+        <img
+          className="cover-art"
+          src={coverUrl}
+          alt=""
+          onLoad={(e) => {
+            if (!onEdgeTone) return;
+            const lum = sampleElementEdgeLuminance(e.currentTarget, "top-right");
+            onEdgeTone(book.id, classifyCoverEdgeTone(lum));
+          }}
+        />
       ) : (
         <>
           <span>{book.format.toUpperCase()}</span>
@@ -85,6 +104,11 @@ export function BookShelf({
   onCoverNeeded: (book: BookRecord) => void;
 }) {
   const [tagMenuBook, setTagMenuBook] = useState<BookRecord | null>(null);
+  const [coverEdgeTones, setCoverEdgeTones] = useState<Record<string, "light" | "dark">>({});
+
+  const handleCoverEdgeTone = useCallback((bookId: string, tone: "light" | "dark") => {
+    setCoverEdgeTones((prev) => (prev[bookId] === tone ? prev : { ...prev, [bookId]: tone }));
+  }, []);
 
   const observerRef = useRef<IntersectionObserver | null>(null);
   const onCoverNeededRef = useRef(onCoverNeeded);
@@ -123,10 +147,16 @@ export function BookShelf({
     <section className={`book-shelf ${view}`}>
       {books.map((book, index) => {
         const isSelected = selectedIds.has(book.id);
+        const edgeTone = coverEdgeTones[book.id];
+        // Bright white cover edges use dark glass buttons; dark cover edges adapt via app appearance
+        // with elevated backing boost so icons always maintain >= 4.5:1 contrast.
+        const actionTone = edgeTone === "light" ? "dark" : "auto";
+        const actionBoost = edgeTone === "light" ? 0.72 : 0.45;
         return (
           <article
             key={book.id}
             className={`book-tile${isSelected ? " selected" : ""}`}
+            data-cover-edge={edgeTone}
             style={{ "--stagger": index } as React.CSSProperties}
             onClick={(e) => { if (e.ctrlKey || e.metaKey) { onSelect(book.id, true); e.preventDefault(); } }}
           >
@@ -148,7 +178,7 @@ export function BookShelf({
               }}
               title={book.title}
             >
-              <BookCover book={book} coverUrl={coverUrls.get(book.id)} />
+              <BookCover book={book} coverUrl={coverUrls.get(book.id)} onEdgeTone={handleCoverEdgeTone} />
               {isSelected && <div className="tile-selected-badge" aria-label="已选中" />}
             </button>
             <div className="book-info">
@@ -165,10 +195,24 @@ export function BookShelf({
                   <BookOpen size={16} />
                   <span>{book.progress ? t("continueReading") : t("open")}</span>
                 </button>
-                <button className="icon-button pressable" title={t("editMetadata")} onClick={() => onEdit(book)}>
+                <AdaptiveGlassCapsule
+                  as="button"
+                  type="button"
+                  variant="icon-button"
+                  tone={actionTone}
+                  backingBoost={actionBoost}
+                  className="icon-button pressable"
+                  title={t("editMetadata")}
+                  onClick={() => onEdit(book)}
+                >
                   <Pencil size={17} />
-                </button>
-                <button
+                </AdaptiveGlassCapsule>
+                <AdaptiveGlassCapsule
+                  as="button"
+                  type="button"
+                  variant="icon-button"
+                  tone={actionTone}
+                  backingBoost={actionBoost}
                   className="icon-button pressable"
                   title="重新抓取封面"
                   disabled={fetchingCoverIds.has(book.id)}
@@ -177,10 +221,15 @@ export function BookShelf({
                   {fetchingCoverIds.has(book.id)
                     ? <Loader2 size={17} className="spin" />
                     : <ImageIcon size={17} />}
-                </button>
+                </AdaptiveGlassCapsule>
                 {collections.length > 0 && (
                   <div className="tag-menu-anchor">
-                    <button
+                    <AdaptiveGlassCapsule
+                      as="button"
+                      type="button"
+                      variant="icon-button"
+                      tone={actionTone}
+                      backingBoost={actionBoost}
                       className="icon-button pressable"
                       title={t("addToCollection")}
                       onClick={(e) => {
@@ -189,7 +238,7 @@ export function BookShelf({
                       }}
                     >
                       <Tag size={17} />
-                    </button>
+                    </AdaptiveGlassCapsule>
                     {tagMenuBook?.id === book.id && (
                       <div className="tag-dropdown" onClick={(e) => e.stopPropagation()}>
                         {collections.map((col) => {
@@ -213,9 +262,18 @@ export function BookShelf({
                     )}
                   </div>
                 )}
-                <button className="icon-button pressable" title={t("remove")} onClick={() => onRemove(book)}>
+                <AdaptiveGlassCapsule
+                  as="button"
+                  type="button"
+                  variant="icon-button"
+                  tone={actionTone}
+                  backingBoost={actionBoost}
+                  className="icon-button pressable"
+                  title={t("remove")}
+                  onClick={() => onRemove(book)}
+                >
                   <Trash2 size={17} />
-                </button>
+                </AdaptiveGlassCapsule>
               </div>
             </div>
           </article>

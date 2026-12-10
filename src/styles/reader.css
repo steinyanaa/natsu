@@ -7,27 +7,76 @@
   background: var(--reader-bg);
 }
 
+.reader-canvas-container {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.reader-canvas-content {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+}
+
+.reader-canvas-warmth {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgb(255 167 80);
+  transition: opacity 400ms ease;
+}
+
+.reader-chrome-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.reader-chrome-portal-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.reader-chrome-layer .reader-toast,
+.reader-chrome-layer .keymap-hint,
+.reader-chrome-layer .pomodoro-alert,
+.reader-chrome-layer .settings-panel,
+.reader-chrome-layer .settings-scrim.open,
+.reader-chrome-layer .tts-bar,
+.reader-chrome-layer .search-panel {
+  pointer-events: auto;
+}
+
 .reader-toolbar {
   gap: 12px;
   min-width: 0;
   position: absolute;
-  top: 12px;
+  top: 14px;
   left: 18px;
   right: 18px;
   z-index: 20;
-  padding: 12px 20px;
-  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline) 30%, transparent);
-  border-radius: 28px;
+  padding: 10px 18px;
+  border: 1px solid var(--glass-rim);
+  border-radius: 999px;
   overflow: hidden;
-  background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(180%);
-  box-shadow: 0 18px 42px rgb(0 0 0 / 10%);
+  color: var(--glass-ink);
   transform: translateY(0);
   opacity: 1;
+  pointer-events: auto;
   transition:
     transform 420ms var(--ease-shutter),
     opacity 260ms var(--ease-soft),
-    box-shadow 420ms var(--ease-soft);
+    box-shadow 420ms var(--ease-soft),
+    background 220ms var(--ease-soft);
   -webkit-app-region: drag;
   will-change: transform, opacity;
 }
@@ -1100,14 +1149,13 @@
 .floating-pager,
 .media-controls {
   position: absolute;
-  z-index: 5;
+  z-index: 22;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: 6px 10px;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--md-sys-color-surface) 82%, transparent);
-  box-shadow: var(--shadow-tight);
+  pointer-events: auto;
 }
 
 .floating-pager {
@@ -1117,18 +1165,20 @@
 
 .paged-reader {
   position: relative;
+  height: 100%;
 }
 
 .media-controls {
-  top: 18px;
-  right: 28px;
+  top: 78px;
+  right: 24px;
 }
 
 .media-controls span {
-  min-width: 52px;
-  color: var(--reader-muted);
+  min-width: 48px;
+  color: var(--glass-ink);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -1191,24 +1241,23 @@
 /* Transient "12 / 240" page indicator for paged readers. */
 .page-hud {
   position: absolute;
-  bottom: 84px;
+  bottom: 86px;
   left: 50%;
   transform: translate(-50%, 8px);
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  padding: 7px 16px;
+  padding: 6px 16px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--md-sys-color-inverse-surface, #2c2c2c) 88%, transparent);
-  color: var(--md-sys-color-inverse-on-surface, #f3f3f3);
+  color: var(--glass-ink);
   font-variant-numeric: tabular-nums;
-  font-size: 15px;
-  letter-spacing: 0.02em;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
   pointer-events: none;
   opacity: 0;
-  z-index: 6;
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  z-index: 22;
+  transition: opacity 0.24s ease, transform 0.24s ease, background 0.2s ease;
 }
 
 .page-hud.visible {
@@ -1218,12 +1267,12 @@
 
 .page-hud-current {
   font-weight: 700;
-  font-size: 17px;
+  font-size: 14px;
 }
 
 .page-hud-sep,
 .page-hud-total {
-  opacity: 0.7;
+  color: var(--glass-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1299,33 +1348,53 @@
   scroll-snap-stop: always;
 }
 
-/* D1: comic page seek bar with lazy thumbnail preview. Tied to the reader's
-   existing chrome reveal — visible only while controls are shown. */
+/* D1: comic page seek bar inside a rounded Liquid Glass capsule with lazy thumbnail preview. */
 .comic-scrubber {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: 20px;
   display: flex;
   justify-content: center;
-  padding: 12px 24px 18px;
+  padding: 0 24px;
   opacity: 0;
+  transform: translateY(10px);
   pointer-events: none;
-  transition: opacity 0.22s ease;
-  z-index: 7;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  z-index: 22;
 }
 
 .reader-shell.controls-visible .comic-scrubber {
   opacity: 1;
+  transform: translateY(0);
+}
+
+.reader-shell.immersive .comic-scrubber {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.comic-scrubber-capsule {
+  width: min(520px, 88vw);
+  padding: 12px 18px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+  transition: background 200ms ease, border-color 200ms ease;
+}
+
+.reader-shell.controls-visible .comic-scrubber-capsule {
   pointer-events: auto;
 }
 
 .comic-scrubber-track {
   position: relative;
-  width: min(880px, 92%);
+  flex: 1 1 auto;
   height: 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--md-sys-color-on-surface, #444) 22%, transparent);
+  background: var(--glass-track-bg);
   cursor: pointer;
   touch-action: none;
 }
@@ -1336,38 +1405,60 @@
   top: 0;
   bottom: 0;
   border-radius: 999px;
-  background: var(--md-sys-color-primary, #35a7d8);
+  background: var(--glass-track-fill);
 }
 
 .comic-scrubber-handle {
   position: absolute;
   top: 50%;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--md-sys-color-primary, #35a7d8);
+  background: var(--glass-handle-bg);
   transform: translate(-50%, -50%);
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.45),
+    0 0 0 2px var(--glass-handle-ring);
+  transition: transform 140ms var(--ease-spring);
+}
+
+.comic-scrubber-track:hover .comic-scrubber-handle {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.comic-scrubber-count {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--glass-ink);
+  white-space: nowrap;
 }
 
 .comic-scrubber-preview {
   position: absolute;
-  bottom: 22px;
+  bottom: 26px;
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
   pointer-events: none;
 }
 
+.comic-scrubber-preview-card {
+  width: 108px;
+  padding: 6px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
 .comic-scrubber-thumb {
-  width: 124px;
+  width: 100%;
   min-height: 80px;
-  border-radius: 10px;
+  border-radius: 9px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--md-sys-color-surface-variant, #cdd) 70%, transparent);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  border: 1px solid var(--glass-rim);
+  background: color-mix(in oklab, var(--reader-paper, #1b1b1d) 85%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1380,13 +1471,13 @@
 }
 
 .comic-scrubber-thumb-pending {
-  width: 124px;
-  height: 168px;
+  width: 100%;
+  height: 136px;
   background: linear-gradient(
     100deg,
-    color-mix(in srgb, var(--md-sys-color-surface-variant, #cdd) 60%, transparent) 30%,
-    color-mix(in srgb, var(--md-sys-color-surface-variant, #cdd) 92%, transparent) 50%,
-    color-mix(in srgb, var(--md-sys-color-surface-variant, #cdd) 60%, transparent) 70%
+    color-mix(in oklab, var(--glass-muted) 20%, transparent) 30%,
+    color-mix(in oklab, var(--glass-muted) 38%, transparent) 50%,
+    color-mix(in oklab, var(--glass-muted) 20%, transparent) 70%
   );
   background-size: 200% 100%;
   animation: comic-shimmer 1.4s ease-in-out infinite;
@@ -1394,29 +1485,17 @@
 
 .comic-scrubber-pagenum {
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--md-sys-color-inverse-surface, #2c2c2c) 86%, transparent);
-  color: var(--md-sys-color-inverse-on-surface, #f3f3f3);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--glass-ink);
+  line-height: 1.2;
 }
 
-/* D5: night-reading filters for comic/PDF pages. White manga pages are
-   harsh in the dark; these soften or invert them without touching chrome. */
-.comic-pages.comic-night-sepia img,
-.comic-pages.comic-night-sepia canvas {
-  filter: sepia(0.4) brightness(0.88) contrast(0.96);
-}
-
-.comic-pages.comic-night-dim img,
-.comic-pages.comic-night-dim canvas {
-  filter: brightness(0.72) contrast(0.94);
-}
-
-/* hue-rotate keeps coloured art roughly true while flipping white↔black. */
-.comic-pages.comic-night-invert img,
-.comic-pages.comic-night-invert canvas {
-  filter: invert(1) hue-rotate(180deg) brightness(0.95);
+/* D5: coordinated comic/PDF night filters driven by ReaderCanvasContainer pipeline. */
+.comic-pages img,
+.comic-pages canvas,
+.pdf-pages canvas {
+  filter: var(--reader-media-filter, none);
 }
 
 .comic-pages.fit-height .comic-spread-slot.double > img,
@@ -1771,54 +1850,137 @@
   }
 }
 
-/* ── Apple 阅读器纸色预设 ── */
+/* ── Apple 阅读器纸色预设与自适应 Liquid Glass 令牌 ── */
+.reader-shell[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+.reader-shell[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
 .reader-shell[data-color-preset="paper"] {
+  color-scheme: light;
   --reader-bg: #f8edd8;
   --reader-ink: #2b2116;
-  --reader-muted: #7b684f;
+  --reader-muted: #5c4c37;
   --reader-paper: #fff7e8;
-  --reader-accent: #8d6a2b;
+  --reader-accent: #7a591e;
   --reader-warm: #d8a451;
-  --glass-bg: color-mix(in oklab, var(--reader-paper) 66%, transparent);
-  --glass-line: color-mix(in oklab, var(--reader-accent) 18%, transparent);
+  --md-sys-color-surface: #fff7e8;
+  --md-sys-color-surface-container: #f3e4c8;
+  --md-sys-color-outline: #8a7350;
+  --md-sys-color-outline-variant: #d6c3a3;
+  --glass-bg: rgba(255, 247, 232, 0.80);
+  --glass-bg-elevated: rgba(255, 247, 232, 0.94);
+  --glass-line: rgba(110, 82, 34, 0.22);
+  --glass-rim: rgba(110, 82, 34, 0.22);
+  --glass-specular: rgba(255, 253, 246, 0.72);
+  --glass-highlight: linear-gradient(135deg, rgba(255, 255, 255, 0.48), transparent 48%);
+  --glass-shadow: 0 12px 32px rgba(62, 44, 18, 0.14);
+  --glass-ink: #2b2116;
+  --glass-muted: #5c4c37;
+  --glass-accent: #7a591e;
+  --glass-track-bg: rgba(43, 33, 22, 0.20);
+  --glass-track-fill: linear-gradient(90deg, #8d6a2b, #b68a3a);
+  --glass-handle-bg: #fffdf7;
+  --glass-handle-ring: #7a591e;
+  --glass-solid-bg: #fff7e8;
+  --glass-solid-border: #7a591e;
+  --glass-solid-ink: #20170e;
 }
 
 .reader-shell[data-color-preset="quiet"] {
+  color-scheme: light;
   --reader-bg: #f5f2eb;
   --reader-ink: #242423;
-  --reader-muted: #74706a;
+  --reader-muted: #55524d;
   --reader-paper: #fffdf7;
-  --reader-accent: #756f66;
+  --reader-accent: #565149;
   --reader-warm: #c7b79e;
-  --glass-bg: color-mix(in oklab, var(--reader-paper) 64%, transparent);
-  --glass-line: color-mix(in oklab, var(--reader-accent) 14%, transparent);
+  --md-sys-color-surface: #fffdf7;
+  --md-sys-color-surface-container: #ece8df;
+  --md-sys-color-outline: #7c7870;
+  --md-sys-color-outline-variant: #d4cfc4;
+  --glass-bg: rgba(255, 253, 247, 0.80);
+  --glass-bg-elevated: rgba(255, 253, 247, 0.94);
+  --glass-line: rgba(74, 70, 64, 0.20);
+  --glass-rim: rgba(74, 70, 64, 0.20);
+  --glass-specular: rgba(255, 255, 255, 0.72);
+  --glass-highlight: linear-gradient(135deg, rgba(255, 255, 255, 0.45), transparent 48%);
+  --glass-shadow: 0 12px 32px rgba(36, 36, 35, 0.12);
+  --glass-ink: #242423;
+  --glass-muted: #55524d;
+  --glass-accent: #565149;
+  --glass-track-bg: rgba(36, 36, 35, 0.20);
+  --glass-track-fill: linear-gradient(90deg, #565149, #756f66);
+  --glass-handle-bg: #ffffff;
+  --glass-handle-ring: #565149;
+  --glass-solid-bg: #fffdf7;
+  --glass-solid-border: #68645d;
+  --glass-solid-ink: #171716;
 }
 
 .reader-shell[data-color-preset="gray"] {
+  color-scheme: dark;
   --reader-bg: #2b2b2b;
-  --reader-ink: #e5e5e5;
-  --reader-muted: #aeaeb2;
+  --reader-ink: #f0f0f2;
+  --reader-muted: #c2c2c8;
   --reader-paper: #323232;
-  --reader-accent: #aeaeb2;
+  --reader-accent: #9cc2ff;
   --reader-warm: #636366;
+  --md-sys-color-surface: #2e2e32;
+  --md-sys-color-surface-container: #38383d;
+  --md-sys-color-outline: #8b91a0;
+  --md-sys-color-outline-variant: #4a4a50;
+  --glass-bg: rgba(46, 46, 50, 0.78);
+  --glass-bg-elevated: rgba(46, 46, 50, 0.94);
+  --glass-line: rgba(235, 235, 240, 0.18);
+  --glass-rim: rgba(235, 235, 240, 0.18);
+  --glass-specular: rgba(255, 255, 255, 0.14);
+  --glass-highlight: linear-gradient(135deg, rgba(255, 255, 255, 0.12), transparent 48%);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --glass-ink: #f0f0f2;
+  --glass-muted: #c2c2c8;
+  --glass-accent: #9cc2ff;
+  --glass-track-bg: rgba(240, 240, 242, 0.24);
+  --glass-track-fill: linear-gradient(90deg, #3e90ff, #7bd0ff);
+  --glass-handle-bg: #f5f5f7;
+  --glass-handle-ring: #7bd0ff;
+  --glass-solid-bg: #2c2c30;
+  --glass-solid-border: #98989f;
+  --glass-solid-ink: #f5f5f7;
 }
 
 .reader-shell[data-color-preset="night"] {
-  --reader-bg: #000000;
-  --reader-ink: #d4d4d4;
-  --reader-muted: #8e8e93;
-  --reader-paper: #0d0d0d;
-  --reader-accent: #8e8e93;
+  color-scheme: dark;
+  --reader-bg: #0e0e10;
+  --reader-ink: #e5e1e4;
+  --reader-muted: #c0c6d6;
+  --reader-paper: #161618;
+  --reader-accent: #aac7ff;
   --reader-warm: #48484a;
-}
-
-/* ── 亮度遮罩 ── */
-.reader-brightness-overlay {
-  position: absolute;
-  inset: 0;
-  background: #000;
-  pointer-events: none;
-  z-index: 50;
+  --md-sys-color-surface: #1f1f21;
+  --md-sys-color-surface-container: #2a2a2c;
+  --md-sys-color-outline: #8b91a0;
+  --md-sys-color-outline-variant: #414754;
+  --glass-bg: rgba(31, 31, 33, 0.76);
+  --glass-bg-elevated: rgba(31, 31, 33, 0.92);
+  --glass-line: rgba(229, 225, 228, 0.16);
+  --glass-rim: rgba(229, 225, 228, 0.16);
+  --glass-specular: rgba(255, 255, 255, 0.14);
+  --glass-highlight: linear-gradient(135deg, rgba(255, 255, 255, 0.10), transparent 48%);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+  --glass-ink: #e5e1e4;
+  --glass-muted: #c0c6d6;
+  --glass-accent: #aac7ff;
+  --glass-track-bg: rgba(229, 225, 228, 0.22);
+  --glass-track-fill: linear-gradient(90deg, #3e90ff, #7bd0ff);
+  --glass-handle-bg: #f5f4f7;
+  --glass-handle-ring: #7bd0ff;
+  --glass-solid-bg: #18181a;
+  --glass-solid-border: #8b91a0;
+  --glass-solid-ink: #f5f4f7;
 }
 
 /* ── 沉浸模式 ── */

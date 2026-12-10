@@ -20,12 +20,46 @@
   --shadow-soft: 0 18px 46px rgb(37 55 69 / 10%);
   --shadow-tight: 0 10px 26px rgb(37 55 69 / 10%);
   --shadow-paper: 0 16px 34px rgb(37 55 69 / 14%);
-  --glass-bg: color-mix(in oklab, var(--md-sys-color-surface) 62%, transparent);
-  --glass-line: color-mix(in oklab, white 42%, var(--md-sys-color-outline-variant));
+  --md-sys-color-outline: #70828b;
+  --glass-bg: color-mix(in oklab, var(--md-sys-color-surface, #ffffff) 76%, transparent);
+  --glass-bg-elevated: color-mix(in oklab, var(--md-sys-color-surface, #ffffff) 92%, transparent);
+  --glass-line: color-mix(in oklab, var(--reader-ink, #1b3440) 16%, transparent);
+  --glass-rim: color-mix(in oklab, var(--reader-ink, #1b3440) 16%, transparent);
+  --glass-specular: rgb(255 255 255 / 62%);
   --glass-highlight: linear-gradient(135deg, rgb(255 255 255 / 45%), transparent 48%);
+  --glass-shadow: 0 12px 32px rgb(15 39 48 / 14%);
+  --glass-ink: var(--reader-ink, #1b3440);
+  --glass-muted: var(--reader-muted, #47606b);
+  --glass-accent: var(--reader-accent, #0b6ea8);
+  --glass-track-bg: color-mix(in oklab, var(--reader-ink, #1b3440) 20%, transparent);
+  --glass-track-fill: linear-gradient(90deg, var(--reader-accent, #1b7ec2), color-mix(in oklab, var(--reader-accent, #35a7d8) 72%, white));
+  --glass-handle-bg: #ffffff;
+  --glass-handle-ring: var(--reader-accent, #1b7ec2);
+  --glass-solid-bg: var(--md-sys-color-surface, #ffffff);
+  --glass-solid-border: color-mix(in oklab, var(--reader-ink, #1b3440) 54%, transparent);
+  --glass-solid-ink: var(--reader-ink, #10242d);
   --reader-placeholder-tint: color-mix(in oklab, var(--reader-accent) 12%, var(--reader-paper));
   --reader-placeholder-glow: color-mix(in oklab, var(--reader-warm) 22%, transparent);
   --reader-placeholder-line: color-mix(in oklab, var(--reader-ink) 8%, transparent);
+}
+
+:root[data-theme-mode="dark"] {
+  --glass-bg: rgba(31, 31, 33, 0.76);
+  --glass-bg-elevated: rgba(31, 31, 33, 0.92);
+  --glass-line: rgba(229, 225, 228, 0.16);
+  --glass-rim: rgba(229, 225, 228, 0.16);
+  --glass-specular: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --glass-ink: #e5e1e4;
+  --glass-muted: #c0c6d6;
+  --glass-accent: #aac7ff;
+  --glass-track-bg: rgba(229, 225, 228, 0.22);
+  --glass-track-fill: linear-gradient(90deg, #3e90ff, #7bd0ff);
+  --glass-handle-bg: #f5f4f7;
+  --glass-handle-ring: #7bd0ff;
+  --glass-solid-bg: #1c1c1e;
+  --glass-solid-border: #8b91a0;
+  --glass-solid-ink: #f5f4f7;
 }
 
 :root[data-theme="ramune"] {
@@ -137,6 +171,115 @@ button:focus-visible,
 input:focus-visible {
   outline: 3px solid color-mix(in oklab, var(--reader-accent) 40%, white);
   outline-offset: 3px;
+}
+
+/* ── Adaptive Liquid Glass Capsule ─────────────────────────── */
+.adaptive-glass-capsule {
+  --glass-backing-boost: 0;
+  color: var(--glass-ink);
+  background: color-mix(
+    in oklab,
+    var(--glass-solid-bg) calc(var(--glass-backing-boost) * 28%),
+    var(--glass-bg)
+  );
+  border: 1px solid var(--glass-rim);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-specular);
+}
+
+.adaptive-glass-capsule[data-glass-variant="popover"] {
+  background: color-mix(
+    in oklab,
+    var(--glass-solid-bg) calc(var(--glass-backing-boost) * 20%),
+    var(--glass-bg-elevated)
+  );
+}
+
+.adaptive-glass-capsule[data-glass-tone="dark"] {
+  --glass-bg: rgba(24, 24, 27, 0.78);
+  --glass-bg-elevated: rgba(24, 24, 27, 0.94);
+  --glass-rim: rgba(255, 255, 255, 0.22);
+  --glass-specular: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  --glass-ink: #f5f4f7;
+  --glass-muted: #c8cdd8;
+  --glass-solid-bg: #18181b;
+  --glass-solid-border: #a1a7b5;
+  --glass-solid-ink: #ffffff;
+}
+
+.adaptive-glass-capsule[data-glass-tone="light"] {
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.96);
+  --glass-rim: rgba(27, 52, 64, 0.2);
+  --glass-specular: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 8px 22px rgba(15, 39, 48, 0.16);
+  --glass-ink: #162933;
+  --glass-muted: #425964;
+  --glass-solid-bg: #ffffff;
+  --glass-solid-border: #4d636e;
+  --glass-solid-ink: #0f1e26;
+}
+
+/* ── Reduce Transparency & Increase Contrast Fallbacks ─────── */
+@media (prefers-reduced-transparency: reduce) {
+  .adaptive-glass-capsule,
+  .reader-toolbar,
+  .settings-panel,
+  .toc-panel,
+  .keymap-hint,
+  .dict-popover,
+  .pomodoro-alert,
+  .side-rail {
+    background: var(--glass-solid-bg) !important;
+    color: var(--glass-solid-ink);
+    border: 1px solid var(--glass-solid-border) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .adaptive-glass-capsule,
+  .reader-toolbar,
+  .settings-panel,
+  .toc-panel,
+  .keymap-hint,
+  .dict-popover,
+  .pomodoro-alert,
+  .side-rail {
+    background: var(--glass-solid-bg) !important;
+    color: var(--glass-solid-ink);
+    border: 1px solid var(--glass-solid-border) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+:root[data-reduce-transparency="true"] .adaptive-glass-capsule,
+:root[data-reduce-transparency="true"] .reader-toolbar,
+:root[data-reduce-transparency="true"] .settings-panel,
+:root[data-reduce-transparency="true"] .toc-panel,
+:root[data-reduce-transparency="true"] .keymap-hint,
+:root[data-reduce-transparency="true"] .dict-popover,
+:root[data-reduce-transparency="true"] .pomodoro-alert,
+:root[data-reduce-transparency="true"] .side-rail,
+:root[data-increase-contrast="true"] .adaptive-glass-capsule,
+:root[data-increase-contrast="true"] .reader-toolbar,
+:root[data-increase-contrast="true"] .settings-panel,
+:root[data-increase-contrast="true"] .toc-panel,
+:root[data-increase-contrast="true"] .keymap-hint,
+:root[data-increase-contrast="true"] .dict-popover,
+:root[data-increase-contrast="true"] .pomodoro-alert,
+:root[data-increase-contrast="true"] .side-rail {
+  background: var(--glass-solid-bg) !important;
+  color: var(--glass-solid-ink);
+  border: 1px solid var(--glass-solid-border) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .gooey-filter {

@@ -1,5 +1,7 @@
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
+import { useReaderChromeContext } from "./ReaderChromeContext";
 
 /**
  * Page seek bar for comic/image readers (which have no chapter scrubber).
@@ -11,7 +13,8 @@ export function ComicScrubber({
   currentPage,
   rtl,
   onSeek,
-  requestThumb
+  requestThumb,
+  backingBoost
 }: {
   /** Total pages. */
   pageCount: number;
@@ -20,7 +23,10 @@ export function ComicScrubber({
   rtl: boolean;
   onSeek: (pageIndex: number) => void;
   requestThumb: (index: number) => string | undefined;
+  backingBoost?: number;
 }) {
+  const { bottomBackingBoost } = useReaderChromeContext();
+  const effectiveBoost = backingBoost ?? bottomBackingBoost;
   const trackRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; page: number } | undefined>();
   const draggingRef = useRef(false);
@@ -71,28 +77,39 @@ export function ComicScrubber({
 
   return (
     <div className="comic-scrubber" aria-hidden>
-      <div
-        ref={trackRef}
-        className="comic-scrubber-track"
-        onPointerDown={handleDown}
-        onPointerMove={handleMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onPointerLeave={() => !draggingRef.current && setHover(undefined)}
+      <AdaptiveGlassCapsule
+        variant="scrubber"
+        backingBoost={effectiveBoost}
+        className="comic-scrubber-capsule"
       >
-        <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} />
-        <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} />
-        {hover && (
-          <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }}>
-            <div className="comic-scrubber-thumb">
-              {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
+        <div
+          ref={trackRef}
+          className="comic-scrubber-track"
+          onPointerDown={handleDown}
+          onPointerMove={handleMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onPointerLeave={() => !draggingRef.current && setHover(undefined)}
+        >
+          <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} />
+          <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} />
+          {hover && (
+            <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }}>
+              <AdaptiveGlassCapsule variant="popover" className="comic-scrubber-preview-card">
+                <div className="comic-scrubber-thumb">
+                  {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
+                </div>
+                <span className="comic-scrubber-pagenum">
+                  {hover.page + 1} / {pageCount}
+                </span>
+              </AdaptiveGlassCapsule>
             </div>
-            <span className="comic-scrubber-pagenum">
-              {hover.page + 1} / {pageCount}
-            </span>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+        <span className="comic-scrubber-count">
+          {currentPage + 1} / {pageCount}
+        </span>
+      </AdaptiveGlassCapsule>
     </div>
   );
 }

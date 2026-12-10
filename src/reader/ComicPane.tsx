@@ -8,7 +8,10 @@ import { planComicWindow } from "./comicLoadWindow";
 import { anchorSpread, cumulativeOffsets, findSpreadRange } from "./pagedVirtual";
 import { ComicScrubber } from "./ComicScrubber";
 import { PageHud } from "./PageHud";
+import { ReaderChromePortal, useReaderChromeContext } from "./ReaderChromeContext";
 import { useComicThumbnails } from "./useComicThumbnails";
+import { useEdgeLuminance } from "./useEdgeLuminance";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import { ErrorState, LoadingState } from "./ReaderState";
 import type { JumpRequest } from "./types";
 import { nowProgress } from "./utils";
@@ -78,6 +81,7 @@ export function ComicPane({
     sampleScrollPosition,
     resetScrollVelocity
   } = useAdaptivePreload(preferences.preloadIntensity);
+  const { reportEdgeLuminance, topBackingBoost } = useReaderChromeContext();
 
   const gap = layout === "webtoon" ? 0 : 28;
   const estimateExtent = useMemo(() => {
@@ -112,6 +116,13 @@ export function ComicPane({
     preloadProfile.renderWindow
   );
   const currentSpread = anchorSpread(offsets, viewport.top + viewport.height * 0.35 - topPad);
+
+  useEdgeLuminance(
+    scrollerRef,
+    pageCount > 0,
+    reportEdgeLuminance,
+    `${currentSpread}:${measureTick}:${nightFilter}`
+  );
 
   const readScrollAnchor = useCallback((): PageScrollAnchor | undefined => {
     const scroller = scrollerRef.current;
@@ -417,27 +428,6 @@ export function ComicPane({
 
   return (
     <div className="paged-reader">
-      <div className="media-controls">
-        {fit === "manual" && (
-          <>
-            <button
-              className="icon-button pressable"
-              title={t("zoomOut")}
-              onClick={() => setManualScale((value) => Math.max(0.45, value - 0.1))}
-            >
-              <Minus size={18} />
-            </button>
-            <span>{Math.round(scale * 100)}%</span>
-            <button
-              className="icon-button pressable"
-              title={t("zoomIn")}
-              onClick={() => setManualScale((value) => Math.min(1.8, value + 0.1))}
-            >
-              <Plus size={18} />
-            </button>
-          </>
-        )}
-      </div>
       <div
         ref={scrollerRef}
         className={`comic-pages fit-${fit} layout-${layout}${rtl ? " dir-rtl" : ""}${
@@ -484,14 +474,35 @@ export function ComicPane({
           );
         })}
       </div>
-      <PageHud current={(spreads[currentSpread]?.[0] ?? 0) + 1} total={pageCount} />
-      <ComicScrubber
-        pageCount={pageCount}
-        currentPage={spreads[currentSpread]?.[0] ?? 0}
-        rtl={rtl}
-        onSeek={jumpToPage}
-        requestThumb={requestThumb}
-      />
+      <ReaderChromePortal>
+        {fit === "manual" && (
+          <AdaptiveGlassCapsule variant="hud" backingBoost={topBackingBoost} className="media-controls">
+            <button
+              className="icon-button pressable"
+              title={t("zoomOut")}
+              onClick={() => setManualScale((value) => Math.max(0.45, value - 0.1))}
+            >
+              <Minus size={18} />
+            </button>
+            <span>{Math.round(scale * 100)}%</span>
+            <button
+              className="icon-button pressable"
+              title={t("zoomIn")}
+              onClick={() => setManualScale((value) => Math.min(1.8, value + 0.1))}
+            >
+              <Plus size={18} />
+            </button>
+          </AdaptiveGlassCapsule>
+        )}
+        <PageHud current={(spreads[currentSpread]?.[0] ?? 0) + 1} total={pageCount} />
+        <ComicScrubber
+          pageCount={pageCount}
+          currentPage={spreads[currentSpread]?.[0] ?? 0}
+          rtl={rtl}
+          onSeek={jumpToPage}
+          requestThumb={requestThumb}
+        />
+      </ReaderChromePortal>
     </div>
   );
 }

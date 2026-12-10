@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import type { ReaderProgress, TextChapter, TocItem } from "../types";
 
 interface ReaderScrubberProps {
@@ -169,89 +170,99 @@ export function ReaderScrubber({
   }
 
   const fillPercent = displayPercent * 100;
+  const activeChapterIdx = chapters.findIndex((ch) => ch.id === progress.chapterId);
+  const displayChapterNum =
+    (activeChapterIdx >= 0 ? activeChapterIdx : percentToChapterIndex(displayPercent, chapters.length)) + 1;
 
   return (
     <div className="reader-scrubber">
-      <div
-        ref={trackRef}
-        className="reader-scrubber-track"
-        role="slider"
-        tabIndex={0}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(currentPercent * 100)}
-        aria-label="Chapter progress"
-        onKeyDown={handleKeyDown}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={() => {
-          isDraggingRef.current = false;
-          setDragging(false);
-          setTooltip(undefined);
-        }}
-      >
-        {/* Filled portion */}
+      <AdaptiveGlassCapsule variant="scrubber" className="reader-scrubber-capsule">
         <div
-          className="reader-scrubber-fill"
-          style={{
-            width: `${fillPercent}%`,
-            transition: dragging || reduceMotion ? "none" : undefined
+          ref={trackRef}
+          className="reader-scrubber-track"
+          role="slider"
+          tabIndex={0}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(currentPercent * 100)}
+          aria-label="Chapter progress"
+          onKeyDown={handleKeyDown}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => {
+            isDraggingRef.current = false;
+            setDragging(false);
+            setTooltip(undefined);
           }}
-        />
-
-        {/* Chapter dots */}
-        {chapters.map((chapter, i) => {
-          const dotPercent = chapterIndexToPercent(i, chapters.length) * 100;
-          const isNear =
-            hoverDotIndex === undefined
-              ? false
-              : Math.abs(hoverDotIndex - i) <= 0;
-          return (
-            <div
-              key={chapter.id}
-              className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
-              style={{ left: `${dotPercent}%` }}
-              title={getChapterLabel(chapter, flatToc)}
-              onPointerEnter={() => setHoverDotIndex(i)}
-              onPointerLeave={() => setHoverDotIndex(undefined)}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSeekChapter(chapter.id);
-              }}
-            />
-          );
-        })}
-
-        {/* Drag handle */}
-        <div
-          className={`reader-scrubber-handle${dragging ? " dragging" : ""}`}
-          style={{
-            left: `${fillPercent}%`,
-            transition: dragging || reduceMotion ? "none" : undefined
-          }}
-        />
-
-        {/* Tooltip — shown during drag or dot hover */}
-        {tooltip && (
+        >
+          {/* Filled portion */}
           <div
-            className="reader-scrubber-tooltip"
-            style={{ left: `${tooltip.x * 100}%` }}
-          >
-            {tooltip.label}
-          </div>
-        )}
-        {hoverDotIndex !== undefined && !dragging && chapters[hoverDotIndex] && (
-          <div
-            className="reader-scrubber-tooltip"
+            className="reader-scrubber-fill"
             style={{
-              left: `${chapterIndexToPercent(hoverDotIndex, chapters.length) * 100}%`
+              width: `${fillPercent}%`,
+              transition: dragging || reduceMotion ? "none" : undefined
             }}
-          >
-            {getChapterLabel(chapters[hoverDotIndex], flatToc)}
-          </div>
-        )}
-      </div>
+          />
+
+          {/* Chapter dots */}
+          {chapters.map((chapter, i) => {
+            const dotPercent = chapterIndexToPercent(i, chapters.length) * 100;
+            const isNear =
+              hoverDotIndex === undefined
+                ? false
+                : Math.abs(hoverDotIndex - i) <= 0;
+            return (
+              <div
+                key={chapter.id}
+                className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
+                style={{ left: `${dotPercent}%` }}
+                title={getChapterLabel(chapter, flatToc)}
+                onPointerEnter={() => setHoverDotIndex(i)}
+                onPointerLeave={() => setHoverDotIndex(undefined)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSeekChapter(chapter.id);
+                }}
+              />
+            );
+          })}
+
+          {/* Drag handle */}
+          <div
+            className={`reader-scrubber-handle${dragging ? " dragging" : ""}`}
+            style={{
+              left: `${fillPercent}%`,
+              transition: dragging || reduceMotion ? "none" : undefined
+            }}
+          />
+
+          {/* Tooltip — shown during drag or dot hover */}
+          {tooltip && (
+            <AdaptiveGlassCapsule
+              variant="popover"
+              className="reader-scrubber-tooltip"
+              style={{ left: `${tooltip.x * 100}%` }}
+            >
+              {tooltip.label}
+            </AdaptiveGlassCapsule>
+          )}
+          {hoverDotIndex !== undefined && !dragging && chapters[hoverDotIndex] && (
+            <AdaptiveGlassCapsule
+              variant="popover"
+              className="reader-scrubber-tooltip"
+              style={{
+                left: `${chapterIndexToPercent(hoverDotIndex, chapters.length) * 100}%`
+              }}
+            >
+              {getChapterLabel(chapters[hoverDotIndex], flatToc)}
+            </AdaptiveGlassCapsule>
+          )}
+        </div>
+        <span className="reader-scrubber-count">
+          {displayChapterNum} / {chapters.length}
+        </span>
+      </AdaptiveGlassCapsule>
     </div>
   );
 }

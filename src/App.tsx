@@ -6,7 +6,6 @@ import {
   Globe2,
   Library,
   Plus,
-  Search,
   Settings,
   Trash2,
   X
@@ -17,6 +16,7 @@ import { createTranslator } from "./i18n";
 import { computeRailScrollFade, type RailScrollFadeState } from "./app/railScrollFade";
 
 import { OpenBookTransition } from "./reader/OpenBookTransition";
+import { SearchInput } from "./components/SearchInput";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
 import { LoadingStrip } from "./reader/ReaderState";
@@ -33,6 +33,7 @@ import { EmptyShelf } from "./bookshelf/EmptyShelf";
 import { EditMetaDialog } from "./bookshelf/EditMetaDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
+import { TextInputDialog } from "./components/TextInputDialog";
 import { StatsView } from "./stats/StatsView";
 import { OnlineSearchPanelManaged } from "./online/OnlineSearchPanel";
 
@@ -178,7 +179,6 @@ export function App() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchConfirm, setBatchConfirm] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [newColName, setNewColName] = useState("");
   const [newColMode, setNewColMode] = useState(false);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -346,9 +346,9 @@ export function App() {
   // 确认后实际删除
   const confirmRemoveBook = useCallback(
     async (book: BookRecord) => {
-      setConfirmBook(undefined);
       const nextBooks = await window.readerApi.removeBook(book.id);
       setBooks(nextBooks);
+      setConfirmBook(undefined);
       if (activeBook?.id === book.id) {
         setActiveBook(undefined);
       }
@@ -421,11 +421,6 @@ export function App() {
         e.preventDefault();
         setCommandOpen((v) => !v);
       }
-      if (e.key === "Escape") {
-        setCommandOpen(false);
-        setNewColMode(false);
-        setBatchConfirm(false);
-      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -463,6 +458,7 @@ export function App() {
   return (
     <main
       className="app-shell"
+      tabIndex={-1}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -561,14 +557,12 @@ export function App() {
           </div>
 
           <div className="header-actions">
-            <div className="search-box">
-              <Search size={18} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("search")}
-              />
-            </div>
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              label={t("search")}
+              placeholder={t("search")}
+            />
             <button className="primary-button pressable stretch-button" onClick={importBooks}>
               <FolderPlus size={18} />
               <span>{t("import")}</span>
@@ -606,6 +600,7 @@ export function App() {
                 className="sort-select"
                 value={sort}
                 onChange={(e) => setSort(e.target.value as ShelfSort)}
+                aria-label={t("sortBy")}
                 title={t("sortBy")}
               >
                 <option value="recent">{t("sortRecent")}</option>
@@ -642,11 +637,10 @@ export function App() {
             className="continue-card pressable"
             type="button"
             onClick={() => void openBook(recentBook)}
-            aria-label={`${t("continueReading")} ${recentBook.title}`}
           >
             <span className="continue-card-kicker">{t("continueReading")}</span>
             <strong>{recentBook.title}</strong>
-            <span>{Math.round((recentBook.progress?.percent ?? 0) * 100)}% 路 {recentBook.format.toUpperCase()}</span>
+            <span>{Math.round((recentBook.progress?.percent ?? 0) * 100)}% · {recentBook.format.toUpperCase()}</span>
           </button>
         ) : null}
 
@@ -729,35 +723,19 @@ export function App() {
 
       {/* 新建收藏夹对话框 */}
       {newColMode ? (
-        <div className="dialog-backdrop" onClick={() => setNewColMode(false)}>
-          <form
-            className="dialog-card"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (newColName.trim()) {
-                void createCollection(newColName);
-                setNewColName("");
-                setNewColMode(false);
-              }
-            }}
-          >
-            <h3>{t("newCollection")}</h3>
-            <label className="meta-field">
-              <span>{t("collectionName")}</span>
-              <input
-                value={newColName}
-                onChange={(e) => setNewColName(e.target.value)}
-                autoFocus
-                placeholder={t("collectionName")}
-              />
-            </label>
-            <div className="dialog-actions">
-              <button type="button" className="soft-button pressable" onClick={() => { setNewColMode(false); setNewColName(""); }}>{t("cancel")}</button>
-              <button type="submit" className="primary-button pressable">{t("saveChanges")}</button>
-            </div>
-          </form>
-        </div>
+        <TextInputDialog
+          title={t("newCollection")}
+          placeholder={t("collectionName")}
+          confirmLabel={t("saveChanges")}
+          cancelLabel={t("cancel")}
+          onConfirm={(name) => {
+            if (name.trim()) {
+              void createCollection(name);
+              setNewColMode(false);
+            }
+          }}
+          onCancel={() => setNewColMode(false)}
+        />
       ) : null}
 
       {/* 批量操作浮动栏 */}

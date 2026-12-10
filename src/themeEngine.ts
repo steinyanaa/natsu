@@ -8,7 +8,6 @@ import {
   getPresetTokens,
   GLASS_ELEVATION_TIERS,
   relativeLuminance,
-  rgbTupleString,
   type ClampedCoverTint,
   type NatsuColorTokens
 } from "./designSystem";
@@ -31,6 +30,14 @@ function safeHex(value: string | undefined, fallback: string): string {
 
 function rgbaColor(hex: string, alpha: number): string {
   return `rgb(from ${hex} r g b / ${alpha})`;
+}
+
+function hexToRgbTriplet(hex: string): string {
+  const normalized = safeHex(hex, fallbackSeed).slice(1);
+  const r = Number.parseInt(normalized.slice(0, 2), 16);
+  const g = Number.parseInt(normalized.slice(2, 4), 16);
+  const b = Number.parseInt(normalized.slice(4, 6), 16);
+  return `${r} ${g} ${b}`;
 }
 
 function modeIsDark(preferences: ReaderPreferences, systemPrefersDark: boolean): boolean {
@@ -310,7 +317,7 @@ export function applyReaderTheme(
   root.style.setProperty("color-scheme", isDark ? "dark" : "light");
   // Complete 19-token Material / semantic surface set (zero undefined tokens)
   root.style.setProperty("--md-sys-color-primary", tokens.accent);
-  root.style.setProperty("--md-sys-color-primary-rgb", rgbTupleString(tokens.accent));
+  root.style.setProperty("--md-sys-color-primary-rgb", hexToRgbTriplet(tokens.accent));
   root.style.setProperty("--md-sys-color-on-primary", tokens.onAccent);
   root.style.setProperty("--md-sys-color-secondary", tokens.secondaryTint);
   root.style.setProperty("--md-sys-color-secondary-container", tokens.secondaryContainer);

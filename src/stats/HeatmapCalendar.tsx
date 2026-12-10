@@ -76,13 +76,13 @@ export function HeatmapCalendar({
   return (
     <svg
       className="heatmap-svg"
-      width={SVG_WIDTH}
-      height={SVG_HEIGHT}
+      width="100%"
+      height="auto"
       viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
       role="img"
       aria-label={t("heatmapAriaLabel")}
       aria-describedby={describedById}
-      style={{ display: "block" }}
+      style={{ display: "block", width: "100%", height: "auto", minWidth: "520px" }}
     >
       <defs>
         <pattern
@@ -114,17 +114,21 @@ export function HeatmapCalendar({
       </defs>
 
       {/* Month labels */}
-      {resolvedModel.monthLabels.map(({ col, label }) => (
-        <text
-          key={`month-${col}`}
-          x={col * STEP}
-          y={LABEL_HEIGHT - 4}
-          fontSize="10"
-          fill="var(--md-sys-color-on-surface-variant, var(--reader-muted, #607984))"
-        >
-          {label}
-        </text>
-      ))}
+      {resolvedModel.monthLabels.map(({ col, label }) => {
+        const alignEnd = col >= HEATMAP_COLS - 2;
+        return (
+          <text
+            key={`month-${col}`}
+            x={alignEnd ? SVG_WIDTH : col * STEP}
+            y={LABEL_HEIGHT - 4}
+            fontSize="10"
+            textAnchor={alignEnd ? "end" : "start"}
+            fill="var(--md-sys-color-on-surface-variant, var(--reader-muted, #607984))"
+          >
+            {label}
+          </text>
+        );
+      })}
 
       {/* Cells */}
       {resolvedModel.cells.map(({ col, row, date, minutes, tier }) => {

@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { X } from "lucide-react";
+import { ModalDialog } from "../components/ModalDialog";
 
 interface KeymapEntry {
   keys: string;
@@ -17,22 +19,30 @@ const ENTRIES: KeymapEntry[] = [
 ];
 
 export function KeymapHint({ onClose }: { onClose: () => void }) {
+  const titleId = useId();
+
   return (
-    <div className="keymap-hint" role="dialog" aria-label="快捷键">
-      <div className="keymap-hint-header">
-        <span>快捷键</span>
-        <button className="icon-button pressable" onClick={onClose} aria-label="关闭">
-          <X size={16} />
-        </button>
+    <ModalDialog
+      dialogClassName="keymap-hint-dialog"
+      ariaLabelledBy={titleId}
+      onClose={onClose}
+    >
+      <div className="keymap-hint">
+        <div className="keymap-hint-header">
+          <span id={titleId}>快捷键</span>
+          <button type="button" className="icon-button pressable" onClick={onClose} aria-label="关闭">
+            <X size={16} />
+          </button>
+        </div>
+        <ul className="keymap-hint-list">
+          {ENTRIES.map((entry) => (
+            <li key={entry.keys}>
+              <kbd>{entry.keys}</kbd>
+              <span>{entry.description}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="keymap-hint-list">
-        {ENTRIES.map((entry) => (
-          <li key={entry.keys}>
-            <kbd>{entry.keys}</kbd>
-            <span>{entry.description}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    </ModalDialog>
   );
 }

@@ -1,7 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import * as React from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
+import { useDialogFocus } from "../components/useDialogFocus";
 import { contrastRatio } from "../designSystem";
 import { createTranslator, type TranslationKey } from "../i18n";
 import { PresetsRow } from "../onlineSources/PresetsRow";
@@ -11,7 +13,7 @@ import { deriveCustomColorsForMode, isDefaultCustomColors, resolveThemeTokens } 
 import { themeOptions } from "../themes";
 import { defaultCustomSource, parseSourcePack } from "./sourcePack";
 import { ChoiceList, CodeTextSetting, ColorSetting, RangeSetting, TextSetting, ToggleSetting } from "./SettingsControls";
-import { settingsPanelDialogAttributes, shouldCloseSettingsPanelOnKey } from "./settingsPanelA11y";
+import { settingsPanelDialogAttributes } from "./settingsPanelA11y";
 import type {
   OnlineSource,
   OnlineSourceKind,
@@ -125,24 +127,17 @@ export function SettingsPanel({
   const [sourceTestQuery, setSourceTestQuery] = useState("村上春树");
   const [sourceTestReport, setSourceTestReport] = useState<OnlineSourceTestReport | undefined>();
   const [sourceTestLoadingId, setSourceTestLoadingId] = useState<string | undefined>();
+  const panelRef = React.useRef<HTMLElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const dailyGoalId = useId();
+  const dailyGoalUnitId = useId();
 
-  React.useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (shouldCloseSettingsPanelOnKey(event.key, open)) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
+  useDialogFocus({
+    open,
+    containerRef: panelRef,
+    initialFocusRef: closeButtonRef,
+    onClose
+  });
 
   const updateSource = (sourceId: string, patch: Partial<OnlineSource>) => {
     onChange({
@@ -246,14 +241,14 @@ export function SettingsPanel({
 
   return (
     <>
-      <button
+      <div
         className={`settings-scrim ${open ? "open" : ""}`}
-        type="button"
-        tabIndex={open ? 0 : -1}
-        aria-hidden={!open}
+        aria-hidden="true"
         onClick={onClose}
       />
       <aside
+        id="settings-panel"
+        ref={panelRef}
         className={`settings-panel ${open ? "open" : ""}`}
         {...settingsPanelDialogAttributes(open, "settings-panel-title")}
       >
@@ -262,16 +257,16 @@ export function SettingsPanel({
           <p className="eyebrow">{t("appearance")}</p>
           <h2 id="settings-panel-title">{t("settings")}</h2>
         </div>
-        <button ref={closeButtonRef} className="icon-button pressable" onClick={onClose} aria-label={t("back")}>
+        <IconButton ref={closeButtonRef} className="icon-button pressable" onClick={onClose} label={t("back")}>
           <ChevronRight size={19} />
-        </button>
+        </IconButton>
       </div>
 
       <SettingSection label="外观" />
 
       {/* Apple 风格阅读器纸色预设 */}
-      <SettingGroup label="阅读纸色">
-        <div className="reader-preset-row">
+      <SettingGroup label={t("readerPaperPreset")}>
+        <div className="reader-preset-row" role="group" aria-label={t("readerPaperPreset")}>
           {(["default", "paper", "quiet", "gray", "night"] as const).map((preset) => {
             const colors: Record<string, { bg: string; label: string }> = {
               default: { bg: "var(--reader-bg)", label: "默认" },
@@ -281,14 +276,17 @@ export function SettingsPanel({
               night:   { bg: "#000000", label: "极夜" },
             };
             const { bg, label } = colors[preset];
+            const selected = preferences.readerColorPreset === preset;
             return (
               <button
                 key={preset}
-                className={`reader-preset-dot ${preferences.readerColorPreset === preset ? "active" : ""}`}
+                type="button"
+                className={`reader-preset-dot ${selected ? "active" : ""}`}
                 style={{ background: bg }}
                 title={label}
                 onClick={() => onChange({ readerColorPreset: preset })}
                 aria-label={label}
+                aria-pressed={selected}
               />
             );
           })}
@@ -339,27 +337,32 @@ export function SettingsPanel({
       </SettingGroup>
 
       <SettingGroup label={t("theme")}>
-        <div className="theme-grid">
-          {themeOptions.map((theme) => (
-            <button
-              key={theme.id}
-              className={`theme-option ${preferences.theme === theme.id ? "active" : ""}`}
-              onClick={() =>
-                onChange({
-                  theme: theme.id,
-                  themeSource: "preset",
-                  themeSeedColor: theme.seed
-                })
-              }
-            >
-              <span>
-                {theme.swatches.map((swatch) => (
-                  <i key={swatch} style={{ background: swatch }} />
-                ))}
-              </span>
-              {t(theme.id)}
-            </button>
-          ))}
+        <div className="theme-grid" role="group" aria-label={t("theme")}>
+          {themeOptions.map((theme) => {
+            const selected = preferences.theme === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                className={`theme-option ${selected ? "active" : ""}`}
+                aria-pressed={selected}
+                onClick={() =>
+                  onChange({
+                    theme: theme.id,
+                    themeSource: "preset",
+                    themeSeedColor: theme.seed
+                  })
+                }
+              >
+                <span aria-hidden="true">
+                  {theme.swatches.map((swatch) => (
+                    <i key={swatch} style={{ background: swatch }} />
+                  ))}
+                </span>
+                {t(theme.id)}
+              </button>
+            );
+          })}
         </div>
       </SettingGroup>
 
@@ -491,6 +494,7 @@ export function SettingsPanel({
 
       <SettingGroup label="Reading feel">
         <ChoiceList
+          ariaLabel="Reading feel"
           value={preferences.pageTurnDistance ?? "normal"}
           options={[
             ["compact", "Compact"],
@@ -542,6 +546,7 @@ export function SettingsPanel({
 
       <OnlineSourceManager
         sources={preferences.onlineSources}
+        t={t}
         draftName={draftSourceName}
         draftValue={draftSourceValue}
         draftKind={draftSourceKind}
@@ -569,6 +574,7 @@ export function SettingsPanel({
 
       <SettingGroup label={t("fontFamily")}>
         <ChoiceList
+          ariaLabel={t("fontFamily")}
           value={preferences.fontFamily}
           options={fontFamilyOptions.map((option): [string, string] => [option.id, t(option.label)])}
           onChange={(fontFamily) => onChange({ fontFamily: fontFamily as ReaderFontFamily })}
@@ -708,6 +714,7 @@ export function SettingsPanel({
         />
 
         <ChoiceList
+          ariaLabel="Preload intensity"
           value={preferences.preloadIntensity ?? "balanced"}
           options={[
             ["low", "Low memory"],
@@ -760,9 +767,11 @@ export function SettingsPanel({
 
       <SettingGroup label={t("dailyGoal")}>
         <div className="setting-row">
-          <label className="setting-label">{t("dailyGoal")}</label>
+          <label htmlFor={dailyGoalId} className="setting-label">{t("dailyGoal")}</label>
           <div className="setting-control">
             <input
+              id={dailyGoalId}
+              aria-describedby={dailyGoalUnitId}
               type="number"
               className="setting-number-input"
               min={1}
@@ -773,7 +782,7 @@ export function SettingsPanel({
                 onChange({ dailyGoalMinutes: v });
               }}
             />
-            <span className="setting-unit">{t("minutesPerDay")}</span>
+            <span id={dailyGoalUnitId} className="setting-unit">{t("minutesPerDay")}</span>
           </div>
         </div>
       </SettingGroup>

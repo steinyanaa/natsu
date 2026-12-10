@@ -124,10 +124,11 @@ export function BookShelf({
     <section className={`book-shelf ${view}`}>
       {books.map((book, index) => {
         const isSelected = selectedIds.has(book.id);
+        const isTagMenuOpen = tagMenuBook?.id === book.id;
         return (
           <article
             key={book.id}
-            className={`book-tile${isSelected ? " selected" : ""}`}
+            className={`book-tile${isSelected ? " selected" : ""}${isTagMenuOpen ? " menu-open" : ""}`}
             style={{ "--stagger": index } as React.CSSProperties}
             onClick={(e) => { if (e.ctrlKey || e.metaKey) { onSelect(book.id, true); e.preventDefault(); } }}
           >
@@ -153,91 +154,89 @@ export function BookShelf({
               {isSelected && <div className="tile-selected-badge" aria-label="已选中" />}
             </button>
             <div className="book-info">
-              <div>
-                <h2>{book.title}</h2>
-                <p>
-                  <span className="format-chip">{book.format.toUpperCase()}</span>
-                  <span>{formatBytes(book.size)}</span>
-                  <span>{percentLabel(book.progress)}</span>
-                </p>
-              </div>
-              <div className="book-actions">
-                <button className="soft-button pressable compact-action" onClick={() => onOpen(book)}>
-                  <BookOpen size={16} />
-                  <span>{book.progress ? t("continueReading") : t("open")}</span>
-                </button>
-                <IconButton
-                  className="icon-button pressable"
-                  label={`${t("editMetadata")}: ${book.title}`}
-                  title={t("editMetadata")}
-                  onClick={() => onEdit(book)}
-                >
-                  <Pencil size={17} />
-                </IconButton>
-                <IconButton
-                  className="icon-button pressable"
-                  label={`${t("refetchCover")}: ${book.title}`}
-                  title={t("refetchCover")}
-                  disabled={fetchingCoverIds.has(book.id)}
-                  onClick={() => onRefetchCover(book)}
-                >
-                  {fetchingCoverIds.has(book.id)
-                    ? <Loader2 size={17} className="spin" />
-                    : <ImageIcon size={17} />}
-                </IconButton>
-                {collections.length > 0 && (
-                  <div className="tag-menu-anchor">
-                    <IconButton
-                      className="icon-button pressable"
-                      label={`${t("addToCollection")}: ${book.title}`}
-                      title={t("addToCollection")}
-                      expanded={tagMenuBook?.id === book.id}
-                      controls={tagMenuBook?.id === book.id ? `tag-dropdown-${book.id}` : undefined}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTagMenuBook(tagMenuBook?.id === book.id ? null : book);
-                      }}
+              <h2>{book.title}</h2>
+              <p>
+                <span className="format-chip">{book.format.toUpperCase()}</span>
+                <span>{formatBytes(book.size)}</span>
+                <span>{percentLabel(book.progress)}</span>
+              </p>
+            </div>
+            <div className="book-actions">
+              <button className="soft-button pressable compact-action" onClick={() => onOpen(book)}>
+                <BookOpen size={16} />
+                <span>{book.progress ? t("continueReading") : t("open")}</span>
+              </button>
+              <IconButton
+                className="icon-button pressable"
+                label={`${t("editMetadata")}: ${book.title}`}
+                title={t("editMetadata")}
+                onClick={() => onEdit(book)}
+              >
+                <Pencil size={17} />
+              </IconButton>
+              <IconButton
+                className="icon-button pressable"
+                label={`${t("refetchCover")}: ${book.title}`}
+                title={t("refetchCover")}
+                disabled={fetchingCoverIds.has(book.id)}
+                onClick={() => onRefetchCover(book)}
+              >
+                {fetchingCoverIds.has(book.id)
+                  ? <Loader2 size={17} className="spin" />
+                  : <ImageIcon size={17} />}
+              </IconButton>
+              {collections.length > 0 && (
+                <div className="tag-menu-anchor">
+                  <IconButton
+                    className="icon-button pressable"
+                    label={`${t("addToCollection")}: ${book.title}`}
+                    title={t("addToCollection")}
+                    expanded={isTagMenuOpen}
+                    controls={isTagMenuOpen ? `tag-dropdown-${book.id}` : undefined}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTagMenuBook(isTagMenuOpen ? null : book);
+                    }}
+                  >
+                    <Tag size={17} />
+                  </IconButton>
+                  {isTagMenuOpen && (
+                    <div
+                      id={`tag-dropdown-${book.id}`}
+                      className="tag-dropdown"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Tag size={17} />
-                    </IconButton>
-                    {tagMenuBook?.id === book.id && (
-                      <div
-                        id={`tag-dropdown-${book.id}`}
-                        className="tag-dropdown"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {collections.map((col) => {
-                          const inCol = col.bookIds.includes(book.id);
-                          return (
-                            <button
-                              key={col.id}
-                              type="button"
-                              className={`tag-dropdown-item${inCol ? " active" : ""}`}
-                              aria-pressed={inCol}
-                              onClick={() => {
-                                onToggleCollection(col.id, book.id, !inCol);
-                                setTagMenuBook(null);
-                              }}
-                            >
-                              <FolderOpen size={14} aria-hidden="true" />
-                              <span>{col.name}</span>
-                              {inCol && <span className="tag-check" aria-hidden="true">✓</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <IconButton
-                  className="icon-button pressable"
-                  label={`${t("remove")}: ${book.title}`}
-                  title={t("remove")}
-                  onClick={() => onRemove(book)}
-                >
-                  <Trash2 size={17} />
-                </IconButton>
-              </div>
+                      {collections.map((col) => {
+                        const inCol = col.bookIds.includes(book.id);
+                        return (
+                          <button
+                            key={col.id}
+                            type="button"
+                            className={`tag-dropdown-item${inCol ? " active" : ""}`}
+                            aria-pressed={inCol}
+                            onClick={() => {
+                              onToggleCollection(col.id, book.id, !inCol);
+                              setTagMenuBook(null);
+                            }}
+                          >
+                            <FolderOpen size={14} aria-hidden="true" />
+                            <span>{col.name}</span>
+                            {inCol && <span className="tag-check" aria-hidden="true">✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              <IconButton
+                className="icon-button pressable"
+                label={`${t("remove")}: ${book.title}`}
+                title={t("remove")}
+                onClick={() => onRemove(book)}
+              >
+                <Trash2 size={17} />
+              </IconButton>
             </div>
           </article>
         );

@@ -1,99 +1,70 @@
-export type BookFormat =
-  | "epub"
-  | "txt"
-  | "mobi"
-  | "azw3"
-  | "pdf"
-  | "cbz"
-  | "zip"
-  | "cbr"
-  | "rar";
+import type {
+  BookFormat,
+  ThemeName,
+  ThemeMode,
+  ThemeSource,
+  LanguageCode,
+  MotionMode,
+  ReaderMode,
+  ReaderFontFamily,
+  ReaderImageMode,
+  ComicFitMode,
+  ComicLayout,
+  ReadingDirection,
+  ReaderPreloadIntensity,
+  ReaderPageTurnDistance,
+  ComicNightFilter,
+  OnlineSourceKind,
+  ThemeCustomColors,
+  ReaderProgress,
+  Bookmark,
+  Highlight,
+  WellnessPreferences,
+  OnlineSource,
+  ReaderPreferences,
+  ReadingSession,
+  Collection,
+  BookRecordBase,
+  StoredBookRecord,
+  ClientBookRecord,
+  BackupBookRecord,
+  LibraryBackupPayload
+} from "../shared/schema.js";
 
-export interface ReaderProgress {
-  kind: "text" | "page" | "epub";
-  current: number;
-  total?: number;
-  percent: number;
-  label?: string;
-  cfi?: string;
-  updatedAt: string;
-}
+export type {
+  BookFormat,
+  ThemeName,
+  ThemeMode,
+  ThemeSource,
+  LanguageCode,
+  MotionMode,
+  ReaderMode,
+  ReaderFontFamily,
+  ReaderImageMode,
+  ComicFitMode,
+  ComicLayout,
+  ReadingDirection,
+  ReaderPreloadIntensity,
+  ReaderPageTurnDistance,
+  ComicNightFilter,
+  OnlineSourceKind,
+  ThemeCustomColors,
+  ReaderProgress,
+  Bookmark,
+  Highlight,
+  WellnessPreferences,
+  OnlineSource,
+  ReaderPreferences,
+  ReadingSession,
+  Collection,
+  BookRecordBase,
+  StoredBookRecord,
+  ClientBookRecord,
+  BackupBookRecord,
+  LibraryBackupPayload
+};
 
-export interface Bookmark {
-  id: string;
-  label: string;
-  progress: ReaderProgress;
-  createdAt: string;
-  note?: string;
-}
-
-export interface Highlight {
-  id: string;
-  chapterId: string;
-  selectedText: string;
-  contextBefore: string;
-  contextAfter: string;
-  color: "yellow" | "green" | "blue" | "pink";
-  note?: string;
-  createdAt: string;
-}
-
-export interface ThemeCustomColors {
-  primary: string;
-  secondary: string;
-  tertiary: string;
-  surface: string;
-}
-
-export interface ReaderPreferences {
-  theme: "ramune" | "seaside" | "natsumatsuri" | "google-night";
-  themeMode: "system" | "light" | "dark";
-  themeSource: "preset" | "seed" | "custom";
-  themeSeedColor: string;
-  customColors: ThemeCustomColors;
-  language: "zh-CN" | "ja-JP" | "en-US";
-  motion: "full" | "gentle" | "reduced";
-  readerMode: "scroll" | "paged";
-  fontSize: number;
-  lineHeight: number;
-  columnWidth: number;
-  fontFamily: "serif-cn" | "anthropic-sans" | "sans" | "kai" | "jp-serif" | "serif-en" | "custom";
-  customFontStack: string;
-  imageScale: number;
-  imageMode: "manual" | "fit-screen";
-  autoAlign: boolean;
-  reduceMotion: boolean;
-  pageTurnStyle: "slide" | "fade" | "none" | "curl";
-  spread: "auto" | "single" | "double";
-  tapToTurn: boolean;
-  onlineSources: OnlineSource[];
-  readerColorPreset: "default" | "paper" | "quiet" | "gray" | "night";
-  brightness: number;
-  pageMargin: "narrow" | "normal" | "wide";
-  justify: boolean;
-  hyphenate: boolean;
-  dropCap: boolean;
-  readingFocus: boolean;
-  comicFit: "width" | "height" | "page" | "original" | "manual";
-  comicLayout: "single" | "double" | "webtoon";
-  readingDirection: "ltr" | "rtl";
-  comicCoverSolo: boolean;
-  mangaSnapToPage: boolean;
-  immersive: boolean;
-  preferencesVersion: number;
-  dailyGoalMinutes: number;
-  dictionaryEnabled: boolean;
-  autoScrollSpeed: number;
-  coverTheme: boolean;
-  wellness: {
-    pomodoroEnabled: boolean;
-    pomodoroMinutes: number;
-    eveningModeEnabled: boolean;
-    eveningModeStart: string;
-    eveningModeEnd: string;
-    showDailySummary: boolean;
-  };
-}
+export type BookRecord = StoredBookRecord;
 
 export interface OnlineBookResult {
   id: string;
@@ -108,14 +79,6 @@ export interface OnlineBookResult {
   sizeLabel?: string;
   requestHeaders?: Record<string, string>;
   downloads?: number;
-}
-
-export interface OnlineSource {
-  id: string;
-  name: string;
-  enabled: boolean;
-  kind: "gutenberg" | "url" | "json" | "html" | "rss";
-  value: string;
 }
 
 export interface OnlineSourceTestItem {
@@ -199,44 +162,6 @@ export interface ZLibStatus {
   email?: string;
   remaining?: number;
   dailyLimit?: number;
-}
-
-export interface ReadingSession {
-  bookId: string;
-  start: string;
-  end: string;
-  charsRead: number;
-}
-
-export interface BookRecord {
-  id: string;
-  hash: string;
-  title: string;
-  author?: string;
-  format: BookFormat;
-  fileName: string;
-  filePath: string;
-  size: number;
-  importedAt: string;
-  lastOpenedAt?: string;
-  progress?: ReaderProgress;
-  bookmarks: Bookmark[];
-  highlights: Highlight[];
-  preferences?: Partial<ReaderPreferences>;
-  coverSeed: number;
-  readingSessions?: ReadingSession[];
-}
-
-export interface ClientBookRecord extends Omit<BookRecord, "filePath"> {
-  fileUrl: string;
-}
-
-export interface Collection {
-  id: string;
-  name: string;
-  bookIds: string[];
-  color?: string;
-  createdAt: string;
 }
 
 export interface ZlibCache {

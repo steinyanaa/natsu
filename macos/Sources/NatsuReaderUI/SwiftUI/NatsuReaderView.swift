@@ -18,6 +18,7 @@ public struct NatsuReaderView: View {
     @State private var noteOverlay: NoteOverlay?
     @State private var pinnedNotes: [PinnedNote] = []
     @State private var pdfManualScale: Double = 1.05
+    @State private var comicManualScale: Double = 1.0
     @State private var currentProgressLabel: String = "0%"
 
     public init(
@@ -39,6 +40,10 @@ public struct NatsuReaderView: View {
         return MangaEpubLayoutEngine.isMangaEpub(document: doc)
     }
 
+    private var isComicArchive: Bool {
+        format.category == .comic
+    }
+
     public var body: some View {
         ZStack(alignment: .top) {
             readerContent
@@ -49,7 +54,7 @@ public struct NatsuReaderView: View {
                 format: format,
                 isMangaEpub: isMangaEpub,
                 preferences: $preferences,
-                pdfManualScale: $pdfManualScale,
+                pdfManualScale: isComicArchive ? $comicManualScale : $pdfManualScale,
                 showToc: $showToc,
                 progressLabel: currentProgressLabel
             )
@@ -120,6 +125,18 @@ public struct NatsuReaderView: View {
                     onProgress(progress)
                 }
             )
+        } else if isComicArchive {
+            ComicReaderView(
+                fileURL: fileURL,
+                format: format,
+                preferences: preferences,
+                manualScale: comicManualScale,
+                initialProgress: savedProgress,
+                onProgress: { progress in
+                    currentProgressLabel = progress.label ?? "\(Int(round(progress.percent * 100)))%"
+                    onProgress(progress)
+                }
+            )
         } else if let doc = parsedDocument {
             ReaderWebView(
                 document: doc,
@@ -176,7 +193,7 @@ public struct NatsuReaderView: View {
         noteOverlay = nil
         pinnedNotes = []
 
-        guard format != .pdf else { return }
+        guard format != .pdf, !isComicArchive else { return }
 
         do {
             switch format {
@@ -189,10 +206,8 @@ public struct NatsuReaderView: View {
                 self.parsedDocument = try TxtDocumentParser.parse(fileURL: fileURL)
             case .mobi, .azw3:
                 self.parsedDocument = try MobiDocumentParser.parse(fileURL: fileURL)
-            case .pdf:
+            case .pdf, .cbz, .zip, .cbr, .rar:
                 break
-            case .cbz, .zip, .cbr, .rar:
-                self.loadError = "Unsupported text reader format: \(format.rawValue)"
             }
         } catch {
             self.loadError = error.localizedDescription

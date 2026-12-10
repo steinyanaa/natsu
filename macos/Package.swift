@@ -53,9 +53,19 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CLibUnrar",
+            path: "Sources/CLibUnrar",
+            publicHeadersPath: "include",
+            cSettings: [
+                .headerSearchPath("include"),
+                .unsafeFlags(["-std=c99"])
+            ]
+        ),
+        .target(
             name: "NatsuCore",
             dependencies: [
                 "CLibMobi",
+                "CLibUnrar",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             path: "Sources/NatsuCore",

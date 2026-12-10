@@ -223,6 +223,14 @@
   transform: translateX(2px);
 }
 
+.toc-panel a:focus-visible {
+  color: var(--reader-ink);
+  background: color-mix(in oklab, var(--reader-accent) 12%, transparent);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
+}
+
 .bookmark-actions-bar {
   display: flex;
   gap: 8px;
@@ -1805,6 +1813,10 @@
     flex-direction: column;
   }
 
+  .library-title {
+    align-self: flex-start;
+  }
+
   .header-actions {
     width: 100%;
     min-width: 0;
@@ -2290,6 +2302,7 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: calc(-1 * var(--focus-ring-width));
   box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+  border-radius: 20px 20px 0 0;
 }
 
 .search-icon {
@@ -2415,6 +2428,14 @@
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tts-rate-select:focus-visible,
+.tts-voice-select:focus-visible {
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .tts-progress {

@@ -1751,10 +1751,10 @@
   justify-items: center;
   width: min(520px, 100%);
   padding: 28px;
-  border: 1px solid color-mix(in oklab, var(--reader-sepia) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 70%, transparent);
   border-radius: 28px;
   background:
-    linear-gradient(145deg, color-mix(in oklab, white 50%, transparent), transparent 62%),
+    var(--glass-highlight),
     color-mix(in oklab, var(--reader-paper) 90%, var(--reader-warm) 10%);
   box-shadow: var(--shadow-soft);
   color: var(--reader-ink);
@@ -1767,8 +1767,8 @@
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--reader-warm) 48%, white);
-  color: var(--reader-ink);
+  background: color-mix(in oklab, var(--reader-danger) 16%, var(--md-sys-color-surface-container-high));
+  color: var(--reader-danger);
   font-weight: 950;
 }
 
@@ -2560,15 +2560,15 @@ dialog.modal-dialog::backdrop {
 
 .dialog-text-input {
   width: 100%;
-  border: 1px solid color-mix(in oklab, var(--reader-sepia, #8a6a44) 24%, transparent);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 16px;
   padding: 11px 13px;
-  background: color-mix(in oklab, var(--reader-paper, #fff8ec) 84%, white 16%);
+  background: color-mix(in oklab, var(--md-sys-color-surface-container) 78%, var(--md-sys-color-surface));
   color: var(--reader-ink, var(--md-sys-color-on-surface));
   font: inherit;
   line-height: 1.55;
   resize: vertical;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%);
+  box-shadow: var(--glass-specular-rim);
 }
 
 .dialog-text-input.multiline {
@@ -2581,7 +2581,7 @@ dialog.modal-dialog::backdrop {
   outline-offset: var(--focus-ring-offset);
   box-shadow:
     0 0 0 var(--focus-ring-offset) var(--focus-ring-halo),
-    inset 0 1px 0 rgb(255 255 255 / 50%);
+    var(--glass-specular-rim);
 }
 
 .dialog-actions {
@@ -2592,8 +2592,8 @@ dialog.modal-dialog::backdrop {
 }
 
 .primary-button.danger {
-  background: var(--md-sys-color-error, #b00020);
-  color: #fff;
+  background: var(--reader-danger, var(--md-sys-color-error));
+  color: var(--md-sys-color-on-error);
 }
 
 /* 元数据编辑输入 */
@@ -2656,17 +2656,21 @@ dialog.modal-dialog::backdrop {
 }
 
 /* ═══ 排序下拉 ══════════════════════════════════════════════════════════════ */
+.sort-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .sort-select {
   appearance: none;
-  border: 1.5px solid var(--md-sys-color-outline-variant, #ccc);
+  border: 1.5px solid var(--md-sys-color-outline-variant);
   border-radius: 10px;
   padding: 6px 32px 6px 12px;
   font-size: 13px;
   font-family: inherit;
   font-weight: 600;
-  background: var(--md-sys-color-surface-container, #f4f4f4)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%23666' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")
-    no-repeat right 8px center;
+  background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
   height: 36px;
@@ -2680,6 +2684,13 @@ dialog.modal-dialog::backdrop {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
   box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
+}
+
+.sort-select-chevron {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+  color: var(--reader-muted);
 }
 
 /* ═══ 统计视图 ══════════════════════════════════════════════════════════════ */

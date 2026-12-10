@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
   FolderOpen,
   FolderPlus,
   Globe2,
@@ -611,19 +612,22 @@ export function App() {
 
           <div className="toolbar-right">
             {section !== "stats" && section !== "recent" && (
-              <select
-                className="sort-select"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as ShelfSort)}
-                aria-label={t("sortBy")}
-                title={t("sortBy")}
-              >
-                <option value="recent">{t("sortRecent")}</option>
-                <option value="title">{t("sortTitle")}</option>
-                <option value="author">{t("sortAuthor")}</option>
-                <option value="progress">{t("sortProgress")}</option>
-                <option value="size">{t("sortSize")}</option>
-              </select>
+              <span className="sort-select-wrap">
+                <select
+                  className="sort-select"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as ShelfSort)}
+                  aria-label={t("sortBy")}
+                  title={t("sortBy")}
+                >
+                  <option value="recent">{t("sortRecent")}</option>
+                  <option value="title">{t("sortTitle")}</option>
+                  <option value="author">{t("sortAuthor")}</option>
+                  <option value="progress">{t("sortProgress")}</option>
+                  <option value="size">{t("sortSize")}</option>
+                </select>
+                <ChevronDown className="sort-select-chevron" size={14} aria-hidden="true" />
+              </span>
             )}
             <ViewMorph value={view} t={t} onChange={setView} />
           </div>

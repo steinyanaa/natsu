@@ -207,7 +207,9 @@ function deriveCustomThemeTokens(custom: ThemeCustomColors): NatsuColorTokens {
     secondaryContainer: blendHex(surface, custom.primary, surfaceIsDark ? 0.22 : 0.14),
     inverseSurface: surfaceIsDark ? "#EDF3F8" : "#1E293B",
     inverseOnSurface: surfaceIsDark ? "#141D26" : "#F1F5F9",
-    error: surfaceIsDark ? "#FFB4AB" : "#B3261E"
+    error: surfaceIsDark ? "#FFB4AB" : "#B3261E",
+    onError: surfaceIsDark ? "#690005" : "#FFFFFF",
+    streak: surfaceIsDark ? "#FFB74D" : "#9E3400"
   };
 }
 
@@ -335,6 +337,7 @@ export function applyReaderTheme(
   root.style.setProperty("--md-sys-color-inverse-surface", tokens.inverseSurface);
   root.style.setProperty("--md-sys-color-inverse-on-surface", tokens.inverseOnSurface);
   root.style.setProperty("--md-sys-color-error", tokens.error);
+  root.style.setProperty("--md-sys-color-on-error", tokens.onError);
 
   // Reader semantic tokens
   root.style.setProperty("--reader-bg", tokens.canvasBackground);
@@ -343,6 +346,18 @@ export function applyReaderTheme(
   root.style.setProperty("--reader-accent", tokens.accent);
   root.style.setProperty("--reader-warm", tokens.tertiaryWarm);
   root.style.setProperty("--reader-paper", tokens.paperSurface);
+  root.style.setProperty("--reader-danger", tokens.error);
+  root.style.setProperty("--reader-streak", tokens.streak);
+  root.style.setProperty(
+    "--segmented-indicator-bg",
+    isDark ? tokens.elevatedOverlayHigh : tokens.surfaceContainerLowest
+  );
+  root.style.setProperty(
+    "--segmented-indicator-shadow",
+    isDark
+      ? "inset 0 1px 0 rgb(255 255 255 / 12%), 0 6px 16px rgb(0 0 0 / 34%)"
+      : "inset 0 1px 0 rgb(255 255 255 / 60%), 0 5px 12px rgb(37 55 69 / 9%)"
+  );
   root.style.setProperty("--focus-ring-color", focusTokens.color);
   root.style.setProperty("--focus-ring-halo", focusTokens.halo);
   root.style.setProperty("--cover-shade", isDark ? "rgb(4 7 11 / 82%)" : "rgb(15 39 48 / 78%)");

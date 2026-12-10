@@ -1,9 +1,9 @@
-import type * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, X } from "lucide-react";
 import { LiveStatus } from "../components/LiveStatus";
+import { useDialogFocus } from "../components/useDialogFocus";
 import type { DictionaryEntry } from "./dictionary";
 import { lookupWord } from "./dictionary";
-import { ExternalLink } from "lucide-react";
 
 interface DictionaryPopoverProps {
   word: string;
@@ -15,6 +15,15 @@ interface DictionaryPopoverProps {
 export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProps) {
   const [entries, setEntries] = useState<DictionaryEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useDialogFocus({
+    open: true,
+    containerRef: popoverRef,
+    initialFocusRef: closeButtonRef,
+    onClose
+  });
 
   useEffect(() => {
     setLoading(true);
@@ -33,11 +42,25 @@ export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProp
 
   return (
     <div
+      ref={popoverRef}
       className="dict-popover"
+      role="dialog"
+      aria-label={`词典释义：${word}`}
       style={{ left: x, top: y }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="dict-popover-word">{word}</div>
+      <div className="dict-popover-header">
+        <div className="dict-popover-word">{word}</div>
+        <button
+          ref={closeButtonRef}
+          type="button"
+          className="dict-popover-close"
+          onClick={onClose}
+          aria-label="关闭词典"
+        >
+          <X size={14} />
+        </button>
+      </div>
       <LiveStatus
         as="div"
         variant="status"
@@ -55,8 +78,8 @@ export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProp
           ))}
         </div>
       )}
-      <button className="dict-online-btn" onClick={openOnline}>
-        <ExternalLink size={12} />
+      <button type="button" className="dict-online-btn" onClick={openOnline}>
+        <ExternalLink size={12} aria-hidden="true" />
         在线查询
       </button>
     </div>

@@ -675,9 +675,16 @@ button {
   box-shadow: none;
 }
 
-.primary-button:hover,
-.soft-button:hover,
-.icon-button:hover {
+.primary-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.primary-button:hover:not(:disabled),
+.soft-button:hover:not(:disabled),
+.icon-button:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
@@ -697,11 +704,11 @@ button {
   color: var(--reader-ink);
 }
 
-.pressable:active {
+.pressable:active:not(:disabled) {
   animation: press-pop 260ms var(--ease-spring);
 }
 
-.stretch-button:active {
+.stretch-button:active:not(:disabled) {
   animation: button-squash 320ms var(--ease-spring);
 }
 
@@ -808,8 +815,14 @@ button {
   animation: segment-label-pop 360ms var(--ease-drop) both;
 }
 
+.segmented-control:focus-within {
+  overflow: visible;
+}
+
 .segmented-control button:focus-visible {
   z-index: 2;
+  outline: 2px solid var(--md-sys-color-primary, var(--reader-accent));
+  outline-offset: 2px;
 }
 
 .segmented-indicator {

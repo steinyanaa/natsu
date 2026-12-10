@@ -129,6 +129,7 @@ export interface ReaderPreferences {
   /** Night-reading filter for comic/PDF pages. Undefined = off. */
   comicNightFilter?: ComicNightFilter;
   immersive: boolean;
+  singleKeyShortcuts: boolean;
   preferencesVersion: number;
   dailyGoalMinutes: number;
   dictionaryEnabled: boolean;

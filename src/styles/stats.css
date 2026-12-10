@@ -289,12 +289,21 @@
   color: var(--md-sys-color-on-surface-variant);
 }
 
+.command-search-row:focus-within {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -2px;
+  border-radius: 18px 18px 0 0;
+}
+
 .command-input {
   flex: 1;
   border: none;
   background: transparent;
   font-size: 17px;
   color: var(--md-sys-color-on-surface);
+}
+
+.command-input:focus-visible {
   outline: none;
 }
 
@@ -507,7 +516,6 @@
   font-size: 15px;
   font-weight: 600;
   text-align: center;
-  outline: none;
   transition: border-color 150ms;
 }
 
@@ -571,6 +579,17 @@
   height: 2px;
   background: color-mix(in oklab, var(--reader-ink) 18%, transparent);
   border-radius: 1px;
+}
+
+.reader-scrubber-track:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 6px;
+  border-radius: 999px;
+}
+
+.reader-scrubber-track:focus-visible .reader-scrubber-handle {
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 .reader-scrubber-fill {
@@ -998,7 +1017,6 @@
   font-size: 13px;
   background: var(--md-sys-color-surface-container-lowest, #fff);
   color: var(--md-sys-color-on-surface, #1c1b1f);
-  outline: none;
   transition: border-color 150ms;
 }
 .source-input:focus {

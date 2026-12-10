@@ -12,6 +12,24 @@ import {
 } from "./designSystem";
 
 const fallbackSeed = "#35a7d8";
+const MIN_FOCUS_RING_CONTRAST = 3;
+
+export function resolveFocusRingColor(tokens: NatsuColorTokens): string {
+  const surfaces = [tokens.paperSurface, tokens.elevatedOverlay];
+  const meetsContrast = (candidate: string) =>
+    surfaces.every((surface) => contrastRatio(candidate, surface) >= MIN_FOCUS_RING_CONTRAST);
+
+  if (meetsContrast(tokens.accent)) {
+    return tokens.accent;
+  }
+  if (meetsContrast(tokens.primaryInk)) {
+    return tokens.primaryInk;
+  }
+
+  const darkMin = Math.min(...surfaces.map((surface) => contrastRatio("#14100C", surface)));
+  const lightMin = Math.min(...surfaces.map((surface) => contrastRatio("#FFFFFF", surface)));
+  return darkMin >= lightMin ? "#14100C" : "#FFFFFF";
+}
 
 function safeHex(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() ?? "";
@@ -152,6 +170,7 @@ export function applyReaderTheme(
   root.style.setProperty("--reader-accent", tokens.accent);
   root.style.setProperty("--reader-warm", tokens.tertiaryWarm);
   root.style.setProperty("--reader-paper", tokens.paperSurface);
+  root.style.setProperty("--focus-ring-color", resolveFocusRingColor(tokens));
   root.style.setProperty("--cover-shade", isDark ? "rgb(4 7 11 / 82%)" : "rgb(15 39 48 / 78%)");
 
   // Four semantic Liquid Glass elevation tiers

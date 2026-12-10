@@ -262,4 +262,161 @@ describe("NatsuDesignSystem color tokens & contrast", () => {
     expect(tokens.isDark).toBe(true);
     expect(contrastRatio(tokens.accent, tokens.elevatedOverlayHigh)).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("emits --focus-ring-color with at least 3:1 contrast across all preset themes in light and dark modes", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => {
+          props.set(key, value);
+        }
+      }
+    } as unknown as HTMLElement;
+
+    for (const theme of ALL_THEMES) {
+      for (const mode of ["light", "dark"] as const) {
+        props.clear();
+        applyReaderTheme(fakeRoot, prefs({ theme, themeMode: mode, themeSource: "preset" }), mode === "dark");
+
+        const ring = props.get("--focus-ring-color");
+        const surface = props.get("--md-sys-color-surface");
+        const surfaceContainer = props.get("--md-sys-color-surface-container");
+
+        expect(ring, `${theme}/${mode} missing --focus-ring-color`).toMatch(/^#[0-9a-f]{6}$/i);
+        expect(surface).toBeTruthy();
+        expect(surfaceContainer).toBeTruthy();
+        expect(
+          contrastRatio(ring!, surface!),
+          `${theme}/${mode} focus ring contrast vs surface`
+        ).toBeGreaterThanOrEqual(3);
+        expect(
+          contrastRatio(ring!, surfaceContainer!),
+          `${theme}/${mode} focus ring contrast vs surfaceContainer`
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("emits --focus-ring-color with at least 3:1 contrast for seed themes across extreme seeds", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => {
+          props.set(key, value);
+        }
+      }
+    } as unknown as HTMLElement;
+
+    const seeds = ["#FFFFFF", "#000000", "#FFFF00", "#FF00FF", "#35a7d8", "#E59A46", "#8ab4f8"];
+    for (const mode of ["light", "dark"] as const) {
+      for (const themeSeedColor of seeds) {
+        props.clear();
+        applyReaderTheme(
+          fakeRoot,
+          prefs({ theme: "ramune", themeMode: mode, themeSource: "seed", themeSeedColor }),
+          mode === "dark"
+        );
+
+        const ring = props.get("--focus-ring-color")!;
+        const surface = props.get("--md-sys-color-surface")!;
+        const surfaceContainer = props.get("--md-sys-color-surface-container")!;
+
+        expect(ring).toMatch(/^#[0-9a-f]{6}$/i);
+        expect(
+          contrastRatio(ring, surface),
+          `seed ${themeSeedColor} (${mode}) focus ring vs surface`
+        ).toBeGreaterThanOrEqual(3);
+        expect(
+          contrastRatio(ring, surfaceContainer),
+          `seed ${themeSeedColor} (${mode}) focus ring vs surfaceContainer`
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("adjusts low-contrast custom themes to meet >= 3:1 contrast and preserves high-contrast custom accents", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (key: string, value: string) => {
+          props.set(key, value);
+        }
+      }
+    } as unknown as HTMLElement;
+
+    // Low-contrast custom accent in light mode
+    props.clear();
+    applyReaderTheme(
+      fakeRoot,
+      prefs({
+        theme: "ramune",
+        themeMode: "light",
+        themeSource: "custom",
+        customColors: {
+          primary: "#eaf6fc",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#ffffff"
+        }
+      }),
+      false
+    );
+    expect(props.get("--focus-ring-color")).not.toBe("#eaf6fc");
+    expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface")!)).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface-container")!)
+    ).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--focus-ring-halo")!)).toBeGreaterThanOrEqual(3);
+
+    // Low-contrast custom accent in dark mode
+    props.clear();
+    applyReaderTheme(
+      fakeRoot,
+      prefs({
+        theme: "natsumatsuri",
+        themeMode: "dark",
+        themeSource: "custom",
+        customColors: {
+          primary: "#1e222e",
+          secondary: "#c2c6d9",
+          tertiary: "#cac6be",
+          surface: "#171b26"
+        }
+      }),
+      true
+    );
+    expect(props.get("--focus-ring-color")).not.toBe("#1e222e");
+    expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface")!)).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface-container")!)
+    ).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--focus-ring-halo")!)).toBeGreaterThanOrEqual(3);
+
+    // High-contrast custom accent is preserved
+    props.clear();
+    applyReaderTheme(
+      fakeRoot,
+      prefs({
+        theme: "ramune",
+        themeMode: "light",
+        themeSource: "custom",
+        customColors: {
+          primary: "#0b6e99",
+          secondary: "#ffc4d6",
+          tertiary: "#ffe27a",
+          surface: "#ffffff"
+        }
+      }),
+      false
+    );
+    expect(props.get("--focus-ring-color")).toBe("#0b6e99");
+    expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface")!)).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(props.get("--focus-ring-color")!, props.get("--md-sys-color-surface-container")!)
+    ).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(props.get("--focus-ring-color")!, props.get("--focus-ring-halo")!)).toBeGreaterThanOrEqual(3);
+  });
 });

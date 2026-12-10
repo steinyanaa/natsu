@@ -6,7 +6,6 @@ import {
   Globe2,
   Library,
   Plus,
-  Search,
   Settings,
   Trash2,
   X
@@ -17,6 +16,7 @@ import { createTranslator } from "./i18n";
 import { computeRailScrollFade, type RailScrollFadeState } from "./app/railScrollFade";
 
 import { OpenBookTransition } from "./reader/OpenBookTransition";
+import { SearchInput } from "./components/SearchInput";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
 import { LoadingStrip } from "./reader/ReaderState";
@@ -561,14 +561,12 @@ export function App() {
           </div>
 
           <div className="header-actions">
-            <div className="search-box">
-              <Search size={18} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("search")}
-              />
-            </div>
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              label={t("search")}
+              placeholder={t("search")}
+            />
             <button className="primary-button pressable stretch-button" onClick={importBooks}>
               <FolderPlus size={18} />
               <span>{t("import")}</span>
@@ -606,6 +604,7 @@ export function App() {
                 className="sort-select"
                 value={sort}
                 onChange={(e) => setSort(e.target.value as ShelfSort)}
+                aria-label={t("sortBy")}
                 title={t("sortBy")}
               >
                 <option value="recent">{t("sortRecent")}</option>
@@ -642,11 +641,10 @@ export function App() {
             className="continue-card pressable"
             type="button"
             onClick={() => void openBook(recentBook)}
-            aria-label={`${t("continueReading")} ${recentBook.title}`}
           >
             <span className="continue-card-kicker">{t("continueReading")}</span>
             <strong>{recentBook.title}</strong>
-            <span>{Math.round((recentBook.progress?.percent ?? 0) * 100)}% 路 {recentBook.format.toUpperCase()}</span>
+            <span>{Math.round((recentBook.progress?.percent ?? 0) * 100)}% · {recentBook.format.toUpperCase()}</span>
           </button>
         ) : null}
 

@@ -23,6 +23,7 @@ import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
 import { LoadingStrip } from "./reader/ReaderState";
 import { applyReaderTheme } from "./themeEngine";
+import { isEveningWarmthActive } from "./reader/pageColorTransform";
 import { extractSeedFromImage } from "./reader/coverThemeColor";
 import type { BookRecord, Collection, ReaderPreferences } from "./types";
 import { useLibrary } from "./app/useLibrary";
@@ -159,15 +160,7 @@ function useEveningMode(preferences: ReaderPreferences) {
         document.documentElement.removeAttribute("data-evening");
         return;
       }
-      const now = new Date();
-      const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      const start = preferences.wellness.eveningModeStart ?? "20:00";
-      const end   = preferences.wellness.eveningModeEnd   ?? "06:00";
-      // Crosses midnight if start > end
-      const isEvening = start > end
-        ? (hhmm >= start || hhmm < end)
-        : (hhmm >= start && hhmm < end);
-      document.documentElement.dataset.evening = isEvening ? "true" : "false";
+      document.documentElement.dataset.evening = isEveningWarmthActive(preferences.wellness) ? "true" : "false";
     };
     check();
     const id = setInterval(check, 60_000);

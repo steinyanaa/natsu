@@ -90,6 +90,7 @@ export type TranslationKey =
   | "zoomIn"
   | "zoomOut"
   | "page"
+  | "brightness"
   | "progress"
   | "bookmarks"
   | "noBookmarks"
@@ -298,6 +299,7 @@ const zh: Record<TranslationKey, string> = {
   zoomIn: "放大",
   zoomOut: "缩小",
   page: "页",
+  brightness: "亮度",
   progress: "进度",
   bookmarks: "书签",
   noBookmarks: "还没有书签",
@@ -507,6 +509,7 @@ const ja: Record<TranslationKey, string> = {
   zoomIn: "拡大",
   zoomOut: "縮小",
   page: "ページ",
+  brightness: "明るさ",
   progress: "進捗",
   bookmarks: "しおり",
   noBookmarks: "しおりはまだありません",
@@ -716,6 +719,7 @@ const en: Record<TranslationKey, string> = {
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   page: "Page",
+  brightness: "Brightness",
   progress: "Progress",
   bookmarks: "Bookmarks",
   noBookmarks: "No bookmarks yet",

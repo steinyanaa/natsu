@@ -13,6 +13,9 @@ export function ComicScrubber({
   rtl,
   onSeek,
   requestThumb,
+  brightness = 1,
+  brightnessLabel = "Brightness",
+  pageLabel = "Page",
   onFocusCapture
 }: {
   /** Total pages. */
@@ -21,7 +24,11 @@ export function ComicScrubber({
   currentPage: number;
   rtl: boolean;
   onSeek: (pageIndex: number) => void;
-  requestThumb: (index: number) => string | undefined;
+  requestThumb?: (index: number) => string | undefined;
+  /** Normalized brightness in [0.4, 1.0]. */
+  brightness?: number;
+  brightnessLabel?: string;
+  pageLabel?: string;
   onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -81,35 +88,54 @@ export function ComicScrubber({
 
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
   const fillPercent = (rtl ? 1 - fillRatio : fillRatio) * 100;
-  const thumbUrl = hover ? requestThumb(hover.page) : undefined;
+  const thumbUrl = hover && requestThumb ? requestThumb(hover.page) : undefined;
   const sliderA11y = comicScrubberA11y(currentPage, pageCount, rtl);
+  const brightnessPercent = Math.round(Math.max(0.4, Math.min(1, brightness)) * 100);
+  const clampedHoverPercent = hover ? Math.max(6, Math.min(94, hover.x * 100)) : 50;
 
   return (
-    <div className="comic-scrubber" onFocusCapture={onFocusCapture}>
-      <div
-        ref={trackRef}
-        className="comic-scrubber-track"
-        {...sliderA11y}
-        onKeyDown={handleKeyDown}
-        onPointerDown={handleDown}
-        onPointerMove={handleMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onPointerLeave={() => !draggingRef.current && setHover(undefined)}
-      >
-        <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} aria-hidden="true" />
-        <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} aria-hidden="true" />
-        {hover && (
-          <div className="comic-scrubber-preview" style={{ left: `${hover.x * 100}%` }} aria-hidden="true">
-            <div className="comic-scrubber-thumb">
-              {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
+    <footer className="comic-scrubber reader-bottom-rail" onFocusCapture={onFocusCapture}>
+      <div className="reader-bottom-rail-track-wrap">
+        <div
+          ref={trackRef}
+          className="comic-scrubber-track"
+          {...sliderA11y}
+          onKeyDown={handleKeyDown}
+          onPointerDown={handleDown}
+          onPointerMove={handleMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onPointerLeave={() => !draggingRef.current && setHover(undefined)}
+        >
+          <div className="comic-scrubber-fill" style={{ width: `${fillPercent}%` }} aria-hidden="true" />
+          <div className="comic-scrubber-handle" style={{ left: `${fillPercent}%` }} aria-hidden="true" />
+          {hover && (
+            <div
+              className="comic-scrubber-preview"
+              style={{ left: `${clampedHoverPercent}%` }}
+              aria-hidden="true"
+            >
+              {requestThumb && (
+                <div className="comic-scrubber-thumb">
+                  {thumbUrl ? <img src={thumbUrl} alt="" /> : <div className="comic-scrubber-thumb-pending" />}
+                </div>
+              )}
+              <span className="comic-scrubber-pagenum">
+                {pageLabel} {hover.page + 1}
+              </span>
             </div>
-            <span className="comic-scrubber-pagenum">
-              {hover.page + 1} / {pageCount}
-            </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </div>
+      <div className="reader-bottom-rail-status">
+        <span className="reader-bottom-rail-brightness">
+          {brightnessLabel} {brightnessPercent}%
+        </span>
+        <span className="reader-bottom-rail-divider" aria-hidden="true" />
+        <span className="reader-bottom-rail-counter">
+          {currentPage + 1} / {pageCount}
+        </span>
+      </div>
+    </footer>
   );
 }

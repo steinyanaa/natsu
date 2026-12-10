@@ -6,6 +6,8 @@ import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from
 import type { JumpRequest } from "./types";
 import { nowProgress } from "./utils";
 import { ErrorState, LoadingState } from "./ReaderState";
+import { ComicScrubber } from "./ComicScrubber";
+import { PageHud } from "./PageHud";
 import { useRenderQueue, type RenderQueue } from "./useRenderQueue";
 import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderState } from "./pdfRenderState";
 import { getPdfCanvasA11yProps, hasSelectablePdfText } from "./pdfTextLayer";
@@ -60,16 +62,19 @@ export function PdfPane({
   preferences,
   t,
   jumpRequest,
-  onProgress
+  onProgress,
+  onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
   onProgress: (progress: ReaderProgress) => void;
+  onRevealChrome?: () => void;
 }) {
   const [pdf, setPdf] = useState<PdfDocumentProxy>();
   const [pageCount, setPageCount] = useState(0);
+  const [currentPage, setCurrentPage] = useState(book.progress?.pageIndex ?? 0);
   const [manualScale, setManualScale] = useState(1.05);
   const [autoScale, setAutoScale] = useState(1.05);
   const fit: ComicFitMode = preferences.comicFit ?? "width";
@@ -318,6 +323,9 @@ export function PdfPane({
     const current = scroller.scrollTop;
     const anchor = readScrollAnchor();
     stableScrollAnchorRef.current = anchor;
+    if (anchor?.pageIndex !== undefined) {
+      setCurrentPage(anchor.pageIndex);
+    }
 
     onProgress(
       nowProgress({
@@ -465,6 +473,20 @@ export function PdfPane({
           )
         )}
       </div>
+      <PageHud current={currentPage + 1} total={pageCount} />
+      <ComicScrubber
+        pageCount={pageCount}
+        currentPage={currentPage}
+        rtl={false}
+        onSeek={(pageIndex) => {
+          setCurrentPage(pageIndex);
+          restoreScrollAnchor({ pageIndex, pageOffset: 0, percent: pageCount > 1 ? pageIndex / (pageCount - 1) : 0 });
+        }}
+        brightness={preferences.brightness}
+        brightnessLabel={t("brightness")}
+        pageLabel={t("page")}
+        onFocusCapture={onRevealChrome}
+      />
     </div>
   );
 }

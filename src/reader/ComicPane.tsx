@@ -546,6 +546,9 @@ export function ComicPane({
         rtl={rtl}
         onSeek={jumpToPage}
         requestThumb={requestThumb}
+        brightness={preferences.brightness}
+        brightnessLabel={t("brightness")}
+        pageLabel={t("page")}
         onFocusCapture={onRevealChrome}
       />
     </div>

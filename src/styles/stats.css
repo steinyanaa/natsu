@@ -896,68 +896,75 @@ dialog.modal-dialog.command-backdrop::backdrop {
   flex-shrink: 0;
 }
 
-/* ── Reader Scrubber ─────────────────────────────────────── */
+/* ── Reader Scrubber (unified full-width bottom scrim rail) ── */
 .reader-scrubber {
   position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(560px, calc(100% - 96px));
-  z-index: 18;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 1px solid var(--glass-line);
-  background-color: var(--glass-tier-toolbar-bg);
-  background-image: var(--glass-tier-toolbar-wash);
-  backdrop-filter: var(--glass-tier-toolbar-blur);
-  box-shadow: var(--glass-specular-rim), 0 12px 32px rgb(0 0 0 / 26%);
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-top: 1px solid var(--scrim-hairline);
+  border-radius: 0;
+  background: var(--scrim-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  color: var(--scrim-ink);
+  box-shadow: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 20px;
   transition:
-    opacity 300ms var(--ease-soft),
-    transform 300ms var(--ease-soft);
+    opacity 220ms var(--ease-soft),
+    transform 320ms var(--ease-shutter);
+  will-change: transform, opacity;
 }
 
 .reader-shell.controls-hidden .reader-scrubber {
   opacity: 0;
-  transform: translateX(-50%) translateY(8px);
+  transform: translateY(100%);
   pointer-events: none;
 }
 
 .reader-shell.controls-hidden .reader-scrubber:focus-within {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
   pointer-events: auto;
 }
 
 .reader-shell.immersive .reader-scrubber {
-  display: none;
+  opacity: 0;
+  transform: translateY(100%);
+  pointer-events: none;
+}
+
+.reader-shell.immersive .reader-scrubber:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 
 .reader-scrubber-track {
   position: relative;
   width: 100%;
-  height: 2px;
-  background: color-mix(in oklab, var(--reader-ink) 18%, transparent);
-  border-radius: 1px;
+  height: 6px;
+  background: var(--scrim-track-bg);
+  border-radius: 999px;
   cursor: pointer;
 }
 
 .reader-scrubber-track:focus-visible {
-  outline: 2px solid var(--md-sys-color-primary, var(--reader-accent));
-  outline-offset: 8px;
-}
-
-.reader-scrubber-track:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--scrim-accent);
   outline-offset: 6px;
   border-radius: 999px;
 }
 
 .reader-scrubber-track:focus-visible .reader-scrubber-handle {
-  transform: translate(-50%, -50%) scale(1.25);
-  box-shadow: 0 0 0 3px var(--focus-ring-color);
+  transform: translate(-50%, -50%) scale(1.2);
+  box-shadow: 0 0 0 3px var(--scrim-accent);
 }
 
 .reader-scrubber-fill {
@@ -965,8 +972,8 @@ dialog.modal-dialog.command-backdrop::backdrop {
   left: 0;
   top: 0;
   height: 100%;
-  background: var(--reader-accent);
-  border-radius: 1px;
+  background: var(--scrim-accent-fill);
+  border-radius: 999px;
   pointer-events: none;
   transition: width 120ms linear;
 }
@@ -977,7 +984,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: color-mix(in oklab, var(--reader-ink) 35%, transparent);
+  background: color-mix(in oklab, var(--scrim-ink) 38%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
   transition: background 160ms, transform 160ms;
@@ -985,43 +992,63 @@ dialog.modal-dialog.command-backdrop::backdrop {
 
 .reader-scrubber-chapter-dot:hover,
 .reader-scrubber-chapter-dot.near-dot {
-  background: var(--reader-accent);
-  transform: translate(-50%, -50%) scale(1.5);
+  background: var(--scrim-accent);
+  transform: translate(-50%, -50%) scale(1.4);
 }
 
 .reader-scrubber-handle {
   position: absolute;
   top: 50%;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--reader-accent);
+  background: var(--scrim-handle-bg);
+  border: 1.5px solid var(--scrim-handle-border);
   transform: translate(-50%, -50%);
   cursor: grab;
   transition: transform 120ms var(--ease-spring), box-shadow 120ms;
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--reader-accent) 24%, transparent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
 .reader-scrubber-handle:active,
 .reader-scrubber-handle.dragging {
   cursor: grabbing;
-  transform: translate(-50%, -50%) scale(1.3);
-  box-shadow: 0 0 0 6px color-mix(in oklab, var(--reader-accent) 16%, transparent);
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--scrim-accent) 24%, transparent);
 }
 
 .reader-scrubber-tooltip {
   position: absolute;
   bottom: 28px;
-  padding: 5px 10px;
+  padding: 6px 10px;
   border-radius: 8px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid var(--glass-line);
+  background: var(--scrim-popover-fill);
+  backdrop-filter: var(--scrim-blur);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  border: 1px solid var(--scrim-popover-border);
+  color: var(--scrim-ink);
   font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
   transform: translateX(-50%);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 32%);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .reader-scrubber {
+    background: var(--scrim-opaque);
+    border-top: 1.5px solid var(--scrim-high-contrast-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .reader-scrubber-tooltip {
+    background: var(--scrim-popover-opaque);
+    border: 1.5px solid var(--scrim-high-contrast-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /* ── Page Curl Overlay ──────────────────────────────────── */
@@ -1239,8 +1266,7 @@ dialog.modal-dialog.command-backdrop::backdrop {
   border-color: var(--reader-accent);
 }
 
-/* ── Evening Mode ────────────────────────────────────────── */
-[data-evening="true"] .reader-shell::after,
+/* ── Evening Mode (library shell only; reader applies evening warmth in-pane) ── */
 [data-evening="true"] .app-shell::after {
   content: "";
   position: fixed;

@@ -24,6 +24,19 @@ public enum ReadingDirection: String, Codable, CaseIterable, Sendable {
     case rtl
 }
 
+public enum ComicNightFilter: String, Codable, CaseIterable, Sendable {
+    case off
+    case sepia
+    case dim
+    case invert
+}
+
+public enum ReaderPreloadIntensity: String, Codable, CaseIterable, Sendable {
+    case low
+    case balanced
+    case high
+}
+
 public enum ChapterLayout: String, Codable, Equatable, Sendable {
     case reflow
     case fixed
@@ -218,6 +231,8 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
     public var readingDirection: ReadingDirection
     public var comicCoverSolo: Bool
     public var mangaSnapToPage: Bool
+    public var comicNightFilter: ComicNightFilter
+    public var preloadIntensity: ReaderPreloadIntensity
     public var reduceMotion: Bool
 
     public init(
@@ -236,6 +251,8 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
         readingDirection: ReadingDirection = .ltr,
         comicCoverSolo: Bool = true,
         mangaSnapToPage: Bool = true,
+        comicNightFilter: ComicNightFilter = .off,
+        preloadIntensity: ReaderPreloadIntensity = .balanced,
         reduceMotion: Bool = false
     ) {
         self.readerMode = readerMode
@@ -253,7 +270,31 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
         self.readingDirection = readingDirection
         self.comicCoverSolo = comicCoverSolo
         self.mangaSnapToPage = mangaSnapToPage
+        self.comicNightFilter = comicNightFilter
+        self.preloadIntensity = preloadIntensity
         self.reduceMotion = reduceMotion
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.readerMode = try container.decodeIfPresent(ReaderMode.self, forKey: .readerMode) ?? .scroll
+        self.fontSize = try container.decodeIfPresent(Double.self, forKey: .fontSize) ?? 18
+        self.lineHeight = try container.decodeIfPresent(Double.self, forKey: .lineHeight) ?? 1.75
+        self.columnWidth = try container.decodeIfPresent(Double.self, forKey: .columnWidth) ?? 720
+        self.fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? "serif"
+        self.readerColorPreset = try container.decodeIfPresent(ReaderColorPreset.self, forKey: .readerColorPreset) ?? .default
+        self.justify = try container.decodeIfPresent(Bool.self, forKey: .justify) ?? true
+        self.hyphenate = try container.decodeIfPresent(Bool.self, forKey: .hyphenate) ?? false
+        self.dropCap = try container.decodeIfPresent(Bool.self, forKey: .dropCap) ?? false
+        self.readingFocus = try container.decodeIfPresent(Bool.self, forKey: .readingFocus) ?? false
+        self.comicFit = try container.decodeIfPresent(ComicFitMode.self, forKey: .comicFit) ?? .width
+        self.comicLayout = try container.decodeIfPresent(ComicLayout.self, forKey: .comicLayout) ?? .single
+        self.readingDirection = try container.decodeIfPresent(ReadingDirection.self, forKey: .readingDirection) ?? .ltr
+        self.comicCoverSolo = try container.decodeIfPresent(Bool.self, forKey: .comicCoverSolo) ?? true
+        self.mangaSnapToPage = try container.decodeIfPresent(Bool.self, forKey: .mangaSnapToPage) ?? true
+        self.comicNightFilter = try container.decodeIfPresent(ComicNightFilter.self, forKey: .comicNightFilter) ?? .off
+        self.preloadIntensity = try container.decodeIfPresent(ReaderPreloadIntensity.self, forKey: .preloadIntensity) ?? .balanced
+        self.reduceMotion = try container.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? false
     }
 }
 

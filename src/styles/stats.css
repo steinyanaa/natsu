@@ -566,6 +566,7 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: calc(-1 * var(--focus-ring-width));
   box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+  border-radius: 18px 18px 0 0;
 }
 
 .command-input {
@@ -862,6 +863,17 @@
   height: 2px;
   background: color-mix(in oklab, var(--reader-ink) 18%, transparent);
   border-radius: 1px;
+}
+
+.reader-scrubber-track:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 6px;
+  border-radius: 999px;
+}
+
+.reader-scrubber-track:focus-visible .reader-scrubber-handle {
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 .reader-scrubber-fill {

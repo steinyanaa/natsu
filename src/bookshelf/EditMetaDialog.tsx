@@ -1,5 +1,6 @@
 import type * as React from "react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { ModalDialog } from "../components/ModalDialog";
 import type { createTranslator } from "../i18n";
 import type { BookRecord } from "../types";
 
@@ -16,6 +17,8 @@ export function EditMetaDialog({
 }) {
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author ?? "");
+  const titleId = useId();
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,12 +26,12 @@ export function EditMetaDialog({
   };
 
   return (
-    <div className="dialog-backdrop" onClick={onCancel}>
-      <form className="dialog-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
-        <h3>{t("editMetadata")}</h3>
+    <ModalDialog ariaLabelledBy={titleId} initialFocusRef={titleInputRef} onClose={onCancel}>
+      <form className="dialog-card" onSubmit={handleSubmit}>
+        <h3 id={titleId}>{t("editMetadata")}</h3>
         <label className="meta-field">
           <span>{t("titleLabel")}</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+          <input ref={titleInputRef} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="meta-field">
           <span>{t("authorLabel")}</span>
@@ -39,6 +42,6 @@ export function EditMetaDialog({
           <button type="submit" className="primary-button pressable">{t("saveChanges")}</button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }

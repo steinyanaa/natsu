@@ -5,7 +5,13 @@ import { openRarComic, openZipComic, type ComicSource } from "../readers/comic";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import { computeSpreads } from "./comicLayout";
 import { planComicWindow, selectComicExtractionBatch } from "./comicLoadWindow";
-import { anchorSpread, cumulativeOffsets, findSpreadRange } from "./pagedVirtual";
+import {
+  anchorSpread,
+  cumulativeOffsets,
+  findSpreadRange,
+  PAGED_GRID_GAP,
+  PAGED_GRID_TOP_PAD
+} from "./pagedVirtual";
 import { ComicScrubber } from "./ComicScrubber";
 import { PageHud } from "./PageHud";
 import { useComicThumbnails } from "./useComicThumbnails";
@@ -25,13 +31,15 @@ export function ComicPane({
   preferences,
   t,
   jumpRequest,
-  onProgress
+  onProgress,
+  onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
   onProgress: (progress: ReaderProgress) => void;
+  onRevealChrome?: () => void;
 }) {
   const [pageCount, setPageCount] = useState(0);
   const [pageUrls, setPageUrls] = useState<string[]>([]);
@@ -71,7 +79,7 @@ export function ComicPane({
   const failedInWindowRef = useRef<Set<number>>(new Set());
   const hasMoreExtractRef = useRef(false);
   const heightsRef = useRef<number[]>([]);
-  const topPadRef = useRef<number>(layout === "webtoon" ? 0 : 82);
+  const topPadRef = useRef<number>(layout === "webtoon" ? 0 : PAGED_GRID_TOP_PAD);
   const figureRefs = useRef<Map<number, HTMLElement>>(new Map());
   const measureRafRef = useRef<number | undefined>(undefined);
   const progressRafRef = useRef<number | undefined>(undefined);
@@ -84,30 +92,31 @@ export function ComicPane({
     resetScrollVelocity
   } = useAdaptivePreload(preferences.preloadIntensity);
 
-  const gap = layout === "webtoon" ? 0 : 28;
-  const estimateExtent = useMemo(() => {
+  const gap = layout === "webtoon" ? 0 : PAGED_GRID_GAP;
+  const estimateContentHeight = useMemo(() => {
     if (fit === "height") return Math.max(360, viewport.height - 20);
-    if (layout === "webtoon") return Math.round(viewport.height * 0.9 + gap);
-    if (layout === "double") return Math.round(640 * scale + gap);
-    return Math.round(1120 * scale + gap);
-  }, [fit, layout, scale, viewport.height, gap]);
+    if (layout === "webtoon") return Math.round(viewport.height * 0.9);
+    if (layout === "double") return Math.round(640 * scale);
+    return Math.round(1120 * scale);
+  }, [fit, layout, scale, viewport.height]);
 
   // Reset measured heights when the layout/scale model changes — old
   // measurements no longer describe the new spread geometry.
   useEffect(() => {
     heightsRef.current = [];
+    topPadRef.current = layout === "webtoon" ? 0 : PAGED_GRID_TOP_PAD;
     setMeasureTick((tick) => tick + 1);
   }, [layout, fit, scale, coverSolo]);
 
-  // Per-spread "slot extent" (height incl. trailing gap): measured when seen,
-  // estimated otherwise. Offsets drive both the visible range and the anchor
-  // without ever touching the DOM.
+  // Per-spread content heights: measured when seen, estimated otherwise.
+  // Offsets add the CSS Grid gap once between spreads to drive both the
+  // visible range and the anchor without ever touching the DOM.
   const offsets = useMemo(() => {
-    const extents = spreads.map((_, i) => heightsRef.current[i] ?? estimateExtent);
-    return cumulativeOffsets(extents);
+    const heights = spreads.map((_, i) => heightsRef.current[i] ?? estimateContentHeight);
+    return cumulativeOffsets(heights, gap);
     // measureTick participates so freshly measured heights recompute offsets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spreads, estimateExtent, measureTick]);
+  }, [spreads, estimateContentHeight, gap, measureTick]);
 
   const topPad = topPadRef.current;
   const [visibleStart, visibleEnd] = findSpreadRange(
@@ -151,10 +160,10 @@ export function ComicPane({
     const el = figureRefs.current.get(spreadIndex);
     if (!el) return;
     if (spreadIndex === 0) topPadRef.current = el.offsetTop;
-    const extent = el.offsetHeight + (layout === "webtoon" ? 0 : 28);
+    const height = el.offsetHeight;
     const prev = heightsRef.current[spreadIndex];
-    if (prev === undefined || Math.abs(prev - extent) > 1) {
-      heightsRef.current[spreadIndex] = extent;
+    if (prev === undefined || Math.abs(prev - height) > 1) {
+      heightsRef.current[spreadIndex] = height;
       if (measureRafRef.current === undefined) {
         measureRafRef.current = window.requestAnimationFrame(() => {
           measureRafRef.current = undefined;
@@ -162,7 +171,7 @@ export function ComicPane({
         });
       }
     }
-  }, [layout]);
+  }, []);
 
   const handleImageLoad = useCallback(
     (pageIndex: number, spreadIndex: number, img: HTMLImageElement) => {
@@ -480,7 +489,7 @@ export function ComicPane({
         {spreads.map((spread, sIndex) => {
           const visible = sIndex >= visibleStart && sIndex <= visibleEnd;
           const firstPage = spread[0];
-          const minHeight = heightsRef.current[sIndex] ?? estimateExtent;
+          const minHeight = heightsRef.current[sIndex] ?? estimateContentHeight;
           return (
             <figure
               key={`spread-${firstPage}`}
@@ -505,7 +514,7 @@ export function ComicPane({
                     <div
                       key={pi}
                       className="comic-page-loading"
-                      style={{ minHeight: estimateExtent }}
+                      style={{ minHeight: estimateContentHeight }}
                       aria-label={`${t("page")} ${pi + 1}`}
                     />
                   )
@@ -524,6 +533,7 @@ export function ComicPane({
         rtl={rtl}
         onSeek={jumpToPage}
         requestThumb={requestThumb}
+        onFocusCapture={onRevealChrome}
       />
     </div>
   );

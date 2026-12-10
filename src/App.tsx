@@ -16,6 +16,7 @@ import { createTranslator } from "./i18n";
 import { computeRailScrollFade, type RailScrollFadeState } from "./app/railScrollFade";
 
 import { OpenBookTransition } from "./reader/OpenBookTransition";
+import { LiveStatus } from "./components/LiveStatus";
 import { SearchInput } from "./components/SearchInput";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { ViewMorph } from "./components/ViewMorph";
@@ -553,9 +554,9 @@ export function App() {
         <header className="library-header">
           <div className="library-title">
             <p className="eyebrow library-brand">夏の読書</p>
-            <span className="library-count">
+            <LiveStatus as="span" variant="status" className="library-count">
               {filteredBooks.length} / {books.length}
-            </span>
+            </LiveStatus>
           </div>
 
           <div className="header-actions">
@@ -742,16 +743,18 @@ export function App() {
       ) : null}
 
       {/* 批量操作浮动栏 */}
-      {selectedIds.size > 0 ? (
-        <div className="batch-bar" role="region" aria-label="批量操作栏">
-          <span className="batch-count">{selectedIds.size} 本已选</span>
-          <button type="button" className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
-          <button type="button" className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
-            <Trash2 size={16} />
-            <span>{t("batchDelete")}</span>
-          </button>
-        </div>
-      ) : null}
+      <LiveStatus as="div" variant="status" className="batch-bar" aria-label="批量操作栏">
+        {selectedIds.size > 0 ? (
+          <>
+            <span className="batch-count">{selectedIds.size} 本已选</span>
+            <button type="button" className="soft-button pressable" onClick={() => setSelectedIds(new Set())}>{t("cancel")}</button>
+            <button type="button" className="primary-button pressable danger" onClick={() => setBatchConfirm(true)}>
+              <Trash2 size={16} />
+              <span>{t("batchDelete")}</span>
+            </button>
+          </>
+        ) : null}
+      </LiveStatus>
 
       {/* 批量删除确认 */}
       {batchConfirm ? (

@@ -132,7 +132,7 @@
   height: 18px;
   margin-left: -4px;
   border-radius: 999px;
-  border: 2px solid color-mix(in oklab, var(--md-sys-color-surface) 80%, white);
+  border: 2px solid var(--md-sys-color-surface);
 }
 
 .theme-option:hover {

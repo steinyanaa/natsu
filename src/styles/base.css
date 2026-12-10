@@ -614,10 +614,10 @@ input:focus-visible {
   left: 4px;
   width: calc((100% - 8px) / var(--segments));
   border-radius: 8px;
-  background: color-mix(in oklab, var(--md-sys-color-surface) 86%, white);
+  background: color-mix(in oklab, var(--md-sys-color-surface) 82%, var(--md-sys-color-surface-container-highest));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 60%),
-    0 5px 12px rgb(37 55 69 / 9%);
+    var(--glass-specular-rim),
+    0 5px 12px rgb(0 0 0 / 12%);
   transform: translateX(calc(var(--active-index) * 100%));
   transition:
     transform var(--motion-medium) var(--ease-spring),

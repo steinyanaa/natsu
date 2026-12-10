@@ -15,7 +15,7 @@ import { TocTree } from "./TocTree";
 import { useReaderChrome } from "./useReaderChrome";
 import { useSwipeGesture } from "./useSwipeGesture";
 import type { AnchorJumpRequest, JumpRequest } from "./types";
-import { editableEventTarget, nowProgress, percentLabel } from "./utils";
+import { editableEventTarget, interactiveEventTarget, nowProgress, percentLabel } from "./utils";
 import { LoadingState } from "./ReaderState";
 import type { BookRecord, Bookmark as BookmarkRecord, GoalStats, Highlight, ParsedTextDocument, ReaderPreferences, ReaderProgress, TocItem } from "../types";
 import { useAutoScroll } from "./useAutoScroll";
@@ -462,20 +462,60 @@ export function ReaderScreen({
       return;
     }
 
-    if (event.key === " ") {
-      event.preventDefault();
-      autoScroll.toggle();
+    if (event.key === "Escape") {
+      setTocOpen(false);
+      setSettingsOpen(false);
+      setSearchOpen(false);
+      setKeymapOpen(false);
       return;
     }
-    if (event.key === ",") {
-      event.preventDefault();
-      onPreferencesChange({ autoScrollSpeed: Math.max(10, (preferences.autoScrollSpeed ?? 40) - 10) });
+
+    if (interactiveEventTarget(event.target)) {
       return;
     }
-    if (event.key === ".") {
-      event.preventDefault();
-      onPreferencesChange({ autoScrollSpeed: Math.min(200, (preferences.autoScrollSpeed ?? 40) + 10) });
-      return;
+
+    const singleKeyEnabled = preferences.singleKeyShortcuts ?? true;
+    const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+
+    if (singleKeyEnabled && !hasModifier) {
+      if (event.key === " ") {
+        event.preventDefault();
+        autoScroll.toggle();
+        return;
+      }
+      if (event.key === ",") {
+        event.preventDefault();
+        onPreferencesChange({ autoScrollSpeed: Math.max(10, (preferences.autoScrollSpeed ?? 40) - 10) });
+        return;
+      }
+      if (event.key === ".") {
+        event.preventDefault();
+        onPreferencesChange({ autoScrollSpeed: Math.min(200, (preferences.autoScrollSpeed ?? 40) + 10) });
+        return;
+      }
+      if (event.key === "?" || (event.shiftKey && event.key === "/")) {
+        event.preventDefault();
+        setKeymapOpen((v) => !v);
+        revealChrome();
+        return;
+      }
+      if (event.key === "i" || event.key === "I") {
+        event.preventDefault();
+        onPreferencesChange({ immersive: !preferences.immersive });
+        return;
+      }
+      if (event.key === "[") {
+        event.preventDefault();
+        onPreferencesChange({ brightness: Math.max(0.4, +(preferences.brightness - 0.05).toFixed(2)) });
+        revealChrome();
+        return;
+      }
+      if (event.key === "]") {
+        event.preventDefault();
+        onPreferencesChange({ brightness: Math.min(1, +(preferences.brightness + 0.05).toFixed(2)) });
+        revealChrome();
+        return;
+      }
     }
 
     const keyboardScrollDirection = readerKeyboardScrollDirection(event.key, preferences.readingDirection);
@@ -485,42 +525,8 @@ export function ReaderScreen({
       return;
     }
 
-    if (event.key === "Escape") {
-      setTocOpen(false);
-      setSettingsOpen(false);
-      setSearchOpen(false);
-      setKeymapOpen(false);
-    }
-
-    if (event.key === "?" || (event.shiftKey && event.key === "/")) {
-      event.preventDefault();
-      setKeymapOpen((v) => !v);
-      revealChrome();
-      return;
-    }
-
-    if (event.key === "i" || event.key === "I") {
-      event.preventDefault();
-      onPreferencesChange({ immersive: !preferences.immersive });
-      return;
-    }
-
-    if (event.key === "[") {
-      event.preventDefault();
-      onPreferencesChange({ brightness: Math.max(0.4, +(preferences.brightness - 0.05).toFixed(2)) });
-      revealChrome();
-      return;
-    }
-
-    if (event.key === "]") {
-      event.preventDefault();
-      onPreferencesChange({ brightness: Math.min(1, +(preferences.brightness + 0.05).toFixed(2)) });
-      revealChrome();
-      return;
-    }
-
     revealChrome();
-  }, [autoScroll, onPreferencesChange, preferences.autoScrollSpeed, preferences.brightness, preferences.immersive, preferences.readingDirection, revealChrome, scrollReaderByKey]);
+  }, [autoScroll, onPreferencesChange, preferences.autoScrollSpeed, preferences.brightness, preferences.immersive, preferences.readingDirection, preferences.singleKeyShortcuts, revealChrome, scrollReaderByKey]);
 
   useEffect(() => {
     window.addEventListener("keydown", handleKeyDown);
@@ -638,12 +644,19 @@ export function ReaderScreen({
           <SlidersHorizontal size={18} />
         </button>
       </header>
-      {keymapOpen && <KeymapHint onClose={() => setKeymapOpen(false)} />}
+      {keymapOpen && (
+        <KeymapHint
+          onClose={() => setKeymapOpen(false)}
+          singleKeyShortcuts={preferences.singleKeyShortcuts ?? true}
+          onToggleSingleKeyShortcuts={(singleKeyShortcuts) => onPreferencesChange({ singleKeyShortcuts })}
+        />
+      )}
 
       <section className={`reader-workspace ${tocOpen ? "toc-open" : ""}${readerPanelOpen ? " reader-panel-open" : ""}`}>
         <aside className="toc-panel" aria-hidden={!tocOpen}>
           <SegmentedControl
             value={panelTab}
+            ariaLabel={`${t("contents")} / ${t("bookmarks")} / ${t("notes")}`}
             options={[
               ["contents", t("contents")],
               ["bookmarks", t("bookmarks")],

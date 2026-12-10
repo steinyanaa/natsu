@@ -153,28 +153,61 @@
 /* ═══ 书籍选中状态 ══════════════════════════════════════════════════════════ */
 .book-tile.selected {
   outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
   border-radius: 14px;
 }
 
-.tile-selected-badge {
+.tile-select-toggle {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 22px;
-  height: 22px;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border-radius: 50%;
-  background: var(--md-sys-color-primary);
+  border: 2px solid rgb(255 255 255 / 88%);
+  background: rgb(255 255 255 / 22%);
+  backdrop-filter: blur(8px);
+  color: var(--md-sys-color-on-primary, #fff);
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
-.tile-selected-badge::after {
-  content: "✓";
-  color: var(--md-sys-color-on-primary);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
+.tile-select-toggle:hover {
+  background: rgb(255 255 255 / 38%);
+}
+
+.book-tile:hover .tile-select-toggle,
+.book-tile:focus-within .tile-select-toggle,
+.tile-select-toggle:focus-visible,
+.tile-select-toggle.selected,
+.book-shelf.has-selection .tile-select-toggle {
+  opacity: 1;
+}
+
+.tile-select-toggle.selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+.book-shelf.list .tile-select-toggle {
+  position: static;
+  width: 24px;
+  height: 24px;
+  border-color: var(--md-sys-color-outline, #79747e);
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.book-shelf.list .tile-select-toggle.selected {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
 }
 
 /* ═══ 标签/收藏夹下拉菜单 ═══════════════════════════════════════════════════ */
@@ -546,6 +579,12 @@
   pointer-events: none;
 }
 
+.reader-shell.controls-hidden .reader-scrubber:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
 .reader-shell.immersive .reader-scrubber {
   display: none;
 }
@@ -556,6 +595,12 @@
   height: 2px;
   background: color-mix(in oklab, var(--reader-ink) 18%, transparent);
   border-radius: 1px;
+  cursor: pointer;
+}
+
+.reader-scrubber-track:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, var(--reader-accent));
+  outline-offset: 8px;
 }
 
 .reader-scrubber-fill {
@@ -565,6 +610,7 @@
   height: 100%;
   background: var(--reader-accent);
   border-radius: 1px;
+  pointer-events: none;
   transition: width 120ms linear;
 }
 
@@ -576,7 +622,7 @@
   border-radius: 50%;
   background: color-mix(in oklab, var(--reader-ink) 35%, transparent);
   transform: translate(-50%, -50%);
-  cursor: pointer;
+  pointer-events: none;
   transition: background 160ms, transform 160ms;
 }
 

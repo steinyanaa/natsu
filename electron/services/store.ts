@@ -90,6 +90,7 @@ export function defaultPreferences(): ReaderPreferences {
     comicCoverSolo: true,
     mangaSnapToPage: true,
     immersive: false,
+    singleKeyShortcuts: true,
     preferencesVersion: 6,
     dailyGoalMinutes: 30,
     dictionaryEnabled: true,
@@ -264,6 +265,10 @@ export function migratePreferences(prefs: Partial<ReaderPreferences>): Partial<R
       eveningModeEnd: migrated.wellness?.eveningModeEnd ?? "06:00",
       showDailySummary: migrated.wellness?.showDailySummary ?? true
     };
+  }
+
+  if (migrated.singleKeyShortcuts === undefined) {
+    migrated.singleKeyShortcuts = true;
   }
 
   migrated.preferencesVersion = 6;

@@ -80,6 +80,7 @@ export interface ReaderPreferences {
   comicCoverSolo: boolean;
   mangaSnapToPage: boolean;
   immersive: boolean;
+  singleKeyShortcuts: boolean;
   preferencesVersion: number;
   dailyGoalMinutes: number;
   dictionaryEnabled: boolean;

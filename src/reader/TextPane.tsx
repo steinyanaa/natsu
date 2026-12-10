@@ -11,7 +11,7 @@ import { DictionaryPopover } from "./DictionaryPopover";
 import { applyHighlightToDOM, selectionToHighlightData } from "./highlightUtils";
 import { imageUrlsFromHtml } from "./htmlMedia";
 import type { AnchorJumpRequest, JumpRequest } from "./types";
-import { editableEventTarget, nowProgress, readerFontStack } from "./utils";
+import { interactiveEventTarget, nowProgress, readerFontStack } from "./utils";
 import { estimateChapterHeight } from "./chapterHeight";
 import { useDictionary } from "./useDictionary";
 import { usePageTurn } from "./usePageTurn";
@@ -860,7 +860,11 @@ export function TextPane({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (editableEventTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey) {
+      if (interactiveEventTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+
+      if (event.key === " " && !(preferences.singleKeyShortcuts ?? true)) {
         return;
       }
 
@@ -878,7 +882,7 @@ export function TextPane({
     window.addEventListener("keydown", handleKeyDown);
 
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [epubDoc, nudgePage]);
+  }, [epubDoc, nudgePage, preferences.singleKeyShortcuts]);
 
   const pinNote = useCallback(
     (targetId: string, rawLabel: string, refId?: string) => {

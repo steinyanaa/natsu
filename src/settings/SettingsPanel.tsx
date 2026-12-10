@@ -4,10 +4,12 @@ import { useId, useState } from "react";
 import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { useDialogFocus } from "../components/useDialogFocus";
+import { contrastRatio } from "../designSystem";
 import { createTranslator, type TranslationKey } from "../i18n";
 import { PresetsRow } from "../onlineSources/PresetsRow";
 import { OnlineSourceManager } from "../onlineSources/OnlineSourceManager";
 import { readerFontStack } from "../reader/utils";
+import { deriveCustomColorsForMode, isDefaultCustomColors, resolveThemeTokens } from "../themeEngine";
 import { themeOptions } from "../themes";
 import { defaultCustomSource, parseSourcePack } from "./sourcePack";
 import { ChoiceList, CodeTextSetting, ColorSetting, RangeSetting, TextSetting, ToggleSetting } from "./SettingsControls";
@@ -54,6 +56,23 @@ export function SettingsPanel({
   onClose: () => void;
   onChange: (preferences: Partial<ReaderPreferences>) => void;
 }) {
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => setSystemPrefersDark(media.matches);
+    handleChange();
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
   const updateCustomColor = (key: keyof ThemeCustomColors, value: string) => {
     onChange({
       themeSource: "custom",
@@ -63,6 +82,43 @@ export function SettingsPanel({
       }
     });
   };
+
+  const handleThemeSourceChange = (nextSource: ReaderPreferences["themeSource"]) => {
+    if (
+      nextSource === "custom" &&
+      preferences.themeSource !== "custom" &&
+      isDefaultCustomColors(preferences.customColors)
+    ) {
+      onChange({
+        themeSource: "custom",
+        customColors: deriveCustomColorsForMode(preferences, systemPrefersDark)
+      });
+      return;
+    }
+    onChange({ themeSource: nextSource });
+  };
+
+  const resetCustomColorsToMode = () => {
+    onChange({
+      themeSource: "custom",
+      customColors: deriveCustomColorsForMode(
+        { ...preferences, themeSource: "preset" },
+        systemPrefersDark
+      )
+    });
+  };
+
+  const customPreview = React.useMemo(() => {
+    const { tokens } = resolveThemeTokens(
+      { ...preferences, themeSource: "custom" },
+      systemPrefersDark
+    );
+    const bodyContrast = contrastRatio(tokens.primaryInk, tokens.paperSurface);
+    const mutedContrast = contrastRatio(tokens.mutedInk, tokens.paperSurface);
+    const buttonContrast = contrastRatio(tokens.onAccent, tokens.accent);
+    const passesAA = bodyContrast >= 4.5 && mutedContrast >= 4.5 && buttonContrast >= 4.5;
+    return { tokens, passesAA };
+  }, [preferences, systemPrefersDark]);
   const [draftSourceName, setDraftSourceName] = useState("");
   const [draftSourceValue, setDraftSourceValue] = useState("");
   const [draftSourceKind, setDraftSourceKind] = useState<OnlineSourceKind>("url");
@@ -270,7 +326,7 @@ export function SettingsPanel({
             ["seed", t("sourceSeed")],
             ["custom", t("sourceCustom")]
           ]}
-          onChange={(themeSource) => onChange({ themeSource: themeSource as ReaderPreferences["themeSource"] })}
+          onChange={(themeSource) => handleThemeSourceChange(themeSource as ReaderPreferences["themeSource"])}
         />
       </SettingGroup>
 
@@ -321,6 +377,51 @@ export function SettingsPanel({
       </SettingGroup>
 
       <SettingGroup label={t("customColors")}>
+        <div
+          className={`contrast-preview-card ${customPreview.tokens.isDark ? "is-dark" : "is-light"}`}
+          style={{
+            background: customPreview.tokens.paperSurface,
+            borderColor: customPreview.tokens.hairlineSeparator,
+            color: customPreview.tokens.primaryInk
+          }}
+        >
+          <div className="contrast-preview-head">
+            <div className="contrast-preview-copy">
+              <p className="contrast-preview-body" style={{ color: customPreview.tokens.primaryInk }}>
+                {t("contrastPreviewBody")}
+              </p>
+              <p className="contrast-preview-muted" style={{ color: customPreview.tokens.mutedInk }}>
+                {t("contrastPreviewMuted")}
+              </p>
+            </div>
+            <span className={`contrast-preview-badge ${customPreview.passesAA ? "pass" : "warn"}`}>
+              {t(customPreview.passesAA ? "contrastStatusPass" : "contrastStatusWarn")}
+            </span>
+          </div>
+          <div className="contrast-preview-actions">
+            <span
+              className="contrast-preview-cta"
+              style={{
+                background: customPreview.tokens.accent,
+                color: customPreview.tokens.onAccent
+              }}
+            >
+              {t("contrastPreviewButton")}
+            </span>
+            <button
+              type="button"
+              className="contrast-preview-reset pressable"
+              style={{
+                borderColor: customPreview.tokens.hairlineSeparator,
+                color: customPreview.tokens.mutedInk,
+                background: customPreview.tokens.elevatedOverlay
+              }}
+              onClick={resetCustomColorsToMode}
+            >
+              {t("resetCustomToMode")}
+            </button>
+          </div>
+        </div>
         <ColorSetting
           label={t("primaryColor")}
           value={preferences.customColors.primary}

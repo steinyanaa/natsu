@@ -19,6 +19,7 @@ export function ReaderStage({
   preferences,
   t,
   jumpRequest,
+  onJumpHandled,
   anchorJumpRequest,
   onProgress,
   onToc,
@@ -27,12 +28,14 @@ export function ReaderStage({
   highlights,
   onHighlightSave,
   onHighlightRemove,
+  onRegisterPageTurn,
   onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
+  onJumpHandled?: (token: number) => void;
   anchorJumpRequest?: AnchorJumpRequest;
   onProgress: (progress: ReaderProgress) => void;
   onToc: (toc: TocItem[]) => void;
@@ -41,6 +44,7 @@ export function ReaderStage({
   highlights?: Highlight[];
   onHighlightSave?: (highlight: Highlight) => void;
   onHighlightRemove?: (highlightIds: string[]) => void;
+  onRegisterPageTurn?: (handler: ((direction: 1 | -1) => void) | null) => void;
   onRevealChrome?: () => void;
 }) {
   if (book.format === "txt") {
@@ -59,6 +63,7 @@ export function ReaderStage({
         highlights={highlights}
         onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
+        onRegisterPageTurn={onRegisterPageTurn}
       />
     );
   }
@@ -79,6 +84,7 @@ export function ReaderStage({
         highlights={highlights}
         onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
+        onRegisterPageTurn={onRegisterPageTurn}
       />
     );
   }
@@ -99,6 +105,7 @@ export function ReaderStage({
         highlights={highlights}
         onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
+        onRegisterPageTurn={onRegisterPageTurn}
       />
     );
   }
@@ -119,6 +126,7 @@ export function ReaderStage({
           preferences={preferences}
           t={t}
           jumpRequest={jumpRequest}
+          onJumpHandled={onJumpHandled}
           onProgress={onProgress}
           onRevealChrome={onRevealChrome}
         />

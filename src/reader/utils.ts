@@ -20,11 +20,23 @@ export function readerFontStack(preferences: ReaderPreferences): string {
 }
 
 export function editableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
+  if (!target) {
     return false;
   }
 
-  return Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+  if (typeof HTMLElement !== "undefined") {
+    if (target instanceof HTMLElement) {
+      return Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+    }
+    return false;
+  }
+
+  const candidate = target as { closest?: (selector: string) => unknown };
+  if (typeof candidate.closest !== "function") {
+    return false;
+  }
+
+  return Boolean(candidate.closest("input, textarea, select, [contenteditable='true']"));
 }
 
 export function nowProgress(progress: Omit<ReaderProgress, "updatedAt">): ReaderProgress {

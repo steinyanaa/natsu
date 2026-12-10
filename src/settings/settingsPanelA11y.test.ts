@@ -7,16 +7,18 @@ describe("settingsPanelDialogAttributes", () => {
       role: "dialog",
       "aria-modal": true,
       "aria-hidden": false,
-      "aria-labelledby": "title-id"
+      "aria-labelledby": "title-id",
+      inert: false
     });
   });
 
-  it("hides dialog semantics from assistive tech while closed", () => {
+  it("hides dialog semantics and marks panel inert while closed", () => {
     expect(settingsPanelDialogAttributes(false, "title-id")).toEqual({
       role: "dialog",
       "aria-modal": false,
       "aria-hidden": true,
-      "aria-labelledby": "title-id"
+      "aria-labelledby": "title-id",
+      inert: true
     });
   });
 });

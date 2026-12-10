@@ -8,14 +8,18 @@ import type { ReaderPreferences, ThemeCustomColors } from "./types";
 import { themeOptions } from "./themes";
 import {
   applyCoverTintToTokens,
+  blendHex,
   clampCoverTintHex,
   contrastRatio,
   getPresetTokens,
   GLASS_ELEVATION_TIERS,
   hexToRgb,
+  relativeLuminance,
   type ClampedCoverTint,
   type NatsuColorTokens
 } from "./designSystem";
+
+export { contrastRatio, relativeLuminance };
 
 const fallbackSeed = "#35a7d8";
 const LIGHT_STREAK_COLOR = "#b23c00";
@@ -155,21 +159,47 @@ function buildContrastEnforcedCustomTokens(
   const outlineArgb = hctWithTone(surfaceHct, outlineTone, Math.min(surfaceHct.chroma, 10));
   const outlineVariantArgb = hctWithTone(surfaceHct, outlineVariantTone, Math.min(surfaceHct.chroma, 10));
 
-  // Clamp primary tone so it meets >= 4.5:1 against all container tiers and >= 4.5:1 against onPrimary
-  let primaryTone = ensureContrastTone(
-    containerHighestTone,
-    primaryHct.tone,
-    4.7,
-    !isDark
+  // Preserve custom.primary verbatim if it already satisfies all WCAG 2.2 AA contrast ratios;
+  // otherwise clamp its tone to meet >= 4.5:1 against surface/container tiers and >= 4.5:1 against onPrimary.
+  const surfaceHex = hexFromArgb(surfaceArgb);
+  const surfaceContainerHex = hexFromArgb(surfaceContainerArgb);
+  const surfaceContainerHighHex = hexFromArgb(surfaceContainerHighArgb);
+  const surfaceContainerHighestHex = hexFromArgb(surfaceContainerHighestArgb);
+
+  const rawOnPrimaryTone = resolveOnColorTone(primaryHct.tone, 4.7);
+  const rawOnPrimaryHex = hexFromArgb(
+    hctWithTone(primaryHct, rawOnPrimaryTone, Math.min(primaryHct.chroma, 10))
   );
-  primaryTone = isDark ? clamp(primaryTone, 70, 88) : clamp(primaryTone, 22, 46);
-  if (Contrast.ratioOfTones(containerHighestTone, primaryTone) < 4.6) {
-    primaryTone = ensureContrastTone(containerHighestTone, primaryTone, 4.7, !isDark);
+  const rawPrimaryPasses =
+    contrastRatio(custom.primary, surfaceHex) >= 4.5 &&
+    contrastRatio(custom.primary, surfaceContainerHex) >= 4.5 &&
+    contrastRatio(custom.primary, surfaceContainerHighHex) >= 3.0 &&
+    contrastRatio(custom.primary, surfaceContainerHighestHex) >= 3.0 &&
+    contrastRatio(rawOnPrimaryHex, custom.primary) >= 4.5;
+
+  let primaryHex: string;
+  let onPrimaryHex: string;
+  if (rawPrimaryPasses) {
+    primaryHex = custom.primary;
+    onPrimaryHex = rawOnPrimaryHex;
+  } else {
+    let primaryTone = ensureContrastTone(
+      containerHighestTone,
+      primaryHct.tone,
+      4.7,
+      !isDark
+    );
+    primaryTone = isDark ? clamp(primaryTone, 70, 88) : clamp(primaryTone, 22, 46);
+    if (Contrast.ratioOfTones(containerHighestTone, primaryTone) < 4.6) {
+      primaryTone = ensureContrastTone(containerHighestTone, primaryTone, 4.7, !isDark);
+    }
+    const primaryArgb = hctWithTone(primaryHct, primaryTone);
+    const resolvedPrimaryTone = Hct.fromInt(primaryArgb).tone;
+    const onPrimaryTone = resolveOnColorTone(resolvedPrimaryTone, 4.7);
+    const onPrimaryArgb = hctWithTone(primaryHct, onPrimaryTone, Math.min(primaryHct.chroma, 10));
+    primaryHex = hexFromArgb(primaryArgb);
+    onPrimaryHex = hexFromArgb(onPrimaryArgb);
   }
-  const primaryArgb = hctWithTone(primaryHct, primaryTone);
-  const resolvedPrimaryTone = Hct.fromInt(primaryArgb).tone;
-  const onPrimaryTone = resolveOnColorTone(resolvedPrimaryTone, 4.7);
-  const onPrimaryArgb = hctWithTone(primaryHct, onPrimaryTone, Math.min(primaryHct.chroma, 10));
 
   const secondaryArgb = hctWithTone(
     secondaryHct,
@@ -194,22 +224,21 @@ function buildContrastEnforcedCustomTokens(
   const inverseSurfaceArgb = hctWithTone(surfaceHct, isDark ? 90 : 20, Math.min(surfaceHct.chroma, 8));
   const inverseOnSurfaceArgb = hctWithTone(surfaceHct, isDark ? 18 : 95, Math.min(surfaceHct.chroma, 8));
 
-  const surfaceHex = hexFromArgb(surfaceArgb);
   return {
     isDark,
     canvasBackground: surfaceHex,
     paperSurface: surfaceHex,
     primaryInk: hexFromArgb(onSurfaceArgb),
     mutedInk: hexFromArgb(onSurfaceVariantArgb),
-    accent: hexFromArgb(primaryArgb),
-    onAccent: hexFromArgb(onPrimaryArgb),
+    accent: primaryHex,
+    onAccent: onPrimaryHex,
     secondaryTint: hexFromArgb(secondaryArgb),
     tertiaryWarm: hexFromArgb(tertiaryArgb),
     hairlineSeparator: hexFromArgb(outlineVariantArgb),
     outline: hexFromArgb(outlineArgb),
-    elevatedOverlay: hexFromArgb(surfaceContainerArgb),
-    elevatedOverlayHigh: hexFromArgb(surfaceContainerHighArgb),
-    elevatedOverlayHighest: hexFromArgb(surfaceContainerHighestArgb),
+    elevatedOverlay: surfaceContainerHex,
+    elevatedOverlayHigh: surfaceContainerHighHex,
+    elevatedOverlayHighest: surfaceContainerHighestHex,
     surfaceContainerLowest: hexFromArgb(surfaceContainerLowestArgb),
     secondaryContainer: hexFromArgb(secondaryContainerArgb),
     inverseSurface: hexFromArgb(inverseSurfaceArgb),
@@ -231,7 +260,6 @@ function resolveStreakColor(tokens: NatsuColorTokens): string {
   const adjustedTone = ensureContrastTone(containerTone, streakHct.tone, 4.7, !tokens.isDark);
   return hexFromArgb(hctWithTone(streakHct, adjustedTone));
 }
-
 function modeIsDark(preferences: ReaderPreferences, systemPrefersDark: boolean): boolean {
   if (preferences.themeMode === "dark") {
     return true;
@@ -271,6 +299,49 @@ export function resolveSeed(preferences: ReaderPreferences, seedOverride?: strin
     return trimmed;
   }
   return seedForPreferences(preferences);
+}
+
+export function computeFocusTokens(
+  primary: string,
+  background: string,
+  surfaceContainer: string,
+  isDark: boolean
+): { color: string; halo: string } {
+  const bgLum = relativeLuminance(background);
+  const preferLightRing = bgLum < 0.18 || (isDark && bgLum < 0.35);
+  const targets = [background, surfaceContainer];
+  const minContrast = (candidate: string, halo: string) =>
+    Math.min(contrastRatio(candidate, halo), ...targets.map((bg) => contrastRatio(candidate, bg)));
+
+  const resolveDirection = (lightRing: boolean) => {
+    const halo = lightRing
+      ? (bgLum <= 0.05 ? background : "#0b0e14")
+      : (bgLum >= 0.85 ? background : "#ffffff");
+    const targetHex = lightRing ? "#ffffff" : "#000000";
+
+    if (minContrast(primary, halo) >= 4.5) {
+      return { color: primary, halo, score: minContrast(primary, halo) };
+    }
+
+    for (let step = 1; step <= 20; step += 1) {
+      const candidate = blendHex(primary, targetHex, step / 20);
+      const score = minContrast(candidate, halo);
+      if (score >= 4.5) {
+        return { color: candidate, halo, score };
+      }
+    }
+
+    return { color: targetHex, halo, score: minContrast(targetHex, halo) };
+  };
+
+  const preferred = resolveDirection(preferLightRing);
+  if (preferred.score >= 3.0) {
+    return { color: preferred.color, halo: preferred.halo };
+  }
+
+  const alternate = resolveDirection(!preferLightRing);
+  const best = alternate.score > preferred.score ? alternate : preferred;
+  return { color: best.color, halo: best.halo };
 }
 
 export function resolveThemeTokens(
@@ -319,11 +390,16 @@ export function applyReaderTheme(
   const isDark = tokens.isDark;
   const tintHex = coverTint?.glassTintHex ?? tokens.accent;
   const streakColor = resolveStreakColor(tokens);
+  const focusTokens = computeFocusTokens(
+    tokens.accent,
+    tokens.canvasBackground,
+    tokens.elevatedOverlay,
+    isDark
+  );
 
   root.dataset.theme = preferences.theme;
   root.dataset.themeMode = isDark ? "dark" : "light";
   root.style.setProperty("color-scheme", isDark ? "dark" : "light");
-
   // Complete 19-token Material / semantic surface set (zero undefined tokens)
   root.style.setProperty("--md-sys-color-primary", tokens.accent);
   root.style.setProperty("--md-sys-color-primary-rgb", rgbChannels(tokens.accent));
@@ -355,6 +431,8 @@ export function applyReaderTheme(
   root.style.setProperty("--reader-accent", tokens.accent);
   root.style.setProperty("--reader-warm", tokens.tertiaryWarm);
   root.style.setProperty("--reader-paper", tokens.paperSurface);
+  root.style.setProperty("--focus-ring-color", focusTokens.color);
+  root.style.setProperty("--focus-ring-halo", focusTokens.halo);
   root.style.setProperty("--cover-shade", isDark ? "rgb(4 7 11 / 82%)" : "rgb(15 39 48 / 78%)");
 
   // Four semantic Liquid Glass elevation tiers

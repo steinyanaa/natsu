@@ -3,14 +3,14 @@
   inset: 0 0 0 auto;
   width: min(var(--panel-width), 92vw);
   padding: 28px;
-  overflow: auto;
   background-color: var(--glass-tier-sheet-bg);
   background-image: var(--glass-tier-sheet-wash);
   border-left: 1px solid var(--glass-line);
   box-shadow: var(--glass-specular-rim), -24px 0 80px rgb(0 0 0 / 26%);
   backdrop-filter: var(--glass-tier-sheet-blur);
   transform: translateX(106%);
-  transition: transform var(--motion-slow) var(--ease-spring);
+  visibility: hidden;
+  transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear var(--motion-slow);
   z-index: 30;
   overflow: hidden auto;
   will-change: transform;
@@ -21,14 +21,16 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background:
+  background-image:
     linear-gradient(
       100deg,
-      transparent 0 34%,
-      color-mix(in oklab, white 26%, transparent) 46%,
+      transparent 0 42%,
+      color-mix(in oklab, white 26%, transparent) 50%,
       transparent 58% 100%
     );
-  transform: translateX(110%) skewX(-10deg);
+  background-size: 260% 100%;
+  background-position: 0% 0;
+  background-repeat: no-repeat;
   opacity: 0;
 }
 
@@ -54,12 +56,14 @@
 
 .settings-panel.open {
   transform: translateX(0);
+  visibility: visible;
+  transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear 0s;
 }
 
 @keyframes panel-shutter-sheen {
   0% {
     opacity: 0;
-    transform: translateX(110%) skewX(-10deg);
+    background-position: 0% 0;
   }
   26%,
   70% {
@@ -67,7 +71,7 @@
   }
   100% {
     opacity: 0;
-    transform: translateX(-110%) skewX(-10deg);
+    background-position: 100% 0;
   }
 }
 
@@ -249,7 +253,6 @@
   padding: 0 14px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
-  outline: 0;
   background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
   color: var(--reader-ink);
 }
@@ -266,7 +269,6 @@
   padding: 12px 14px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
-  outline: 0;
   background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
   color: var(--reader-ink);
   font: 12px/1.55 "Cascadia Code", "SFMono-Regular", Consolas, monospace;
@@ -274,12 +276,15 @@
 
 .online-source-manager {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
 .online-source-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  min-width: 0;
   padding: 14px;
   border: 1px solid color-mix(in oklab, var(--md-sys-color-outline-variant) 72%, transparent);
   border-radius: 14px;
@@ -305,12 +310,18 @@
 .online-source-card-head,
 .online-source-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .online-source-card-head {
   justify-content: space-between;
+}
+
+.online-source-card.draft .online-source-card-actions {
+  flex: 1 1 100%;
 }
 
 .online-source-card-head strong {
@@ -455,7 +466,8 @@
 }
 
 .source-kind-list {
-  grid-template-columns: repeat(3, minmax(50px, 1fr));
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -470,7 +482,6 @@
   padding: 12px 14px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
-  outline: 0;
   background: color-mix(in oklab, var(--md-sys-color-surface) 72%, transparent);
   color: var(--reader-ink);
   font: 12px/1.55 "Cascadia Code", "SFMono-Regular", Consolas, monospace;

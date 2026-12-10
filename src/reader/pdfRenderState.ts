@@ -13,8 +13,9 @@ export function isPdfRenderCancellation(error: unknown): boolean {
 
   return (
     name === "AbortError" ||
+    name === "AbortException" ||
     name === "RenderingCancelledException" ||
-    /render task was cancelled|rendering cancelled|aborted/i.test(message)
+    /render task was cancelled|rendering cancelled|textlayer task cancelled|aborted/i.test(message)
   );
 }
 

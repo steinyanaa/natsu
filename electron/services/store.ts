@@ -3,6 +3,7 @@ import Store from "electron-store";
 import type {
   ReaderPreferences,
   OnlineSource,
+  BookFormat,
   BookRecord,
   ClientBookRecord,
   ReadingSession,
@@ -14,11 +15,40 @@ import {
   setSessions
 } from "./sessions.js";
 
+export interface BookProtocolMeta {
+  filePath: string;
+  format: BookFormat;
+}
+
 let storeInstance: Store<StoreShape> | undefined;
+let bookProtocolIndex: Map<string, BookProtocolMeta> | null = null;
+
+function buildBookProtocolIndex(books: readonly BookRecord[]): Map<string, BookProtocolMeta> {
+  const index = new Map<string, BookProtocolMeta>();
+  for (const book of books) {
+    if (book && typeof book.id === "string" && !index.has(book.id)) {
+      index.set(book.id, { filePath: book.filePath, format: book.format });
+    }
+  }
+  return index;
+}
+
+export function invalidateBookProtocolIndex(): void {
+  bookProtocolIndex = null;
+}
+
+export function getBookProtocolMeta(id: string): BookProtocolMeta | undefined {
+  if (!bookProtocolIndex) {
+    const books = getStore().get("books", []);
+    bookProtocolIndex = buildBookProtocolIndex(Array.isArray(books) ? books : []);
+  }
+  return bookProtocolIndex.get(id);
+}
 
 export function initStore(): Store<StoreShape> {
   if (storeInstance) return storeInstance;
-  storeInstance = new Store<StoreShape>({
+  bookProtocolIndex = null;
+  const store = new Store<StoreShape>({
     name: "natsu",
     defaults: {
       books: [],
@@ -26,6 +56,51 @@ export function initStore(): Store<StoreShape> {
       collections: []
     }
   });
+
+  const rawSet = store.set.bind(store);
+  store.set = ((...args: unknown[]) => {
+    const result = (rawSet as (...a: unknown[]) => unknown)(...args);
+    const [keyOrObject, value] = args;
+    if (keyOrObject === "books") {
+      bookProtocolIndex = Array.isArray(value)
+        ? buildBookProtocolIndex(value as BookRecord[])
+        : null;
+    } else if (typeof keyOrObject === "string" && keyOrObject.startsWith("books.")) {
+      bookProtocolIndex = null;
+    } else if (
+      keyOrObject &&
+      typeof keyOrObject === "object" &&
+      Object.prototype.hasOwnProperty.call(keyOrObject, "books")
+    ) {
+      const nextBooks = (keyOrObject as Partial<StoreShape>).books;
+      bookProtocolIndex = Array.isArray(nextBooks)
+        ? buildBookProtocolIndex(nextBooks)
+        : null;
+    }
+    return result;
+  }) as Store<StoreShape>["set"];
+
+  if (typeof store.delete === "function") {
+    const rawDelete = store.delete.bind(store);
+    store.delete = ((key: Parameters<Store<StoreShape>["delete"]>[0]) => {
+      const result = rawDelete(key);
+      if (key === "books" || (typeof key === "string" && key.startsWith("books."))) {
+        bookProtocolIndex = null;
+      }
+      return result;
+    }) as Store<StoreShape>["delete"];
+  }
+
+  if (typeof store.clear === "function") {
+    const rawClear = store.clear.bind(store);
+    store.clear = (() => {
+      const result = rawClear();
+      bookProtocolIndex = null;
+      return result;
+    }) as Store<StoreShape>["clear"];
+  }
+
+  storeInstance = store;
   return storeInstance;
 }
 

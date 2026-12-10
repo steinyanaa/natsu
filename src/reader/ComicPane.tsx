@@ -4,6 +4,7 @@ import { createTranslator } from "../i18n";
 import { openRarComic, openZipComic, type ComicSource } from "../readers/comic";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import { computeSpreads } from "./comicLayout";
+import { shouldApplyJumpRequest } from "./comicJump";
 import { planComicWindow } from "./comicLoadWindow";
 import {
   anchorSpread,
@@ -31,6 +32,7 @@ export function ComicPane({
   preferences,
   t,
   jumpRequest,
+  onJumpHandled,
   onProgress,
   onRevealChrome
 }: {
@@ -38,6 +40,7 @@ export function ComicPane({
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
+  onJumpHandled?: (token: number) => void;
   onProgress: (progress: ReaderProgress) => void;
   onRevealChrome?: () => void;
 }) {
@@ -80,6 +83,7 @@ export function ComicPane({
   const progressRafRef = useRef<number | undefined>(undefined);
   const stableScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
   const resizeScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
+  const appliedJumpTokenRef = useRef<number | undefined>(undefined);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const {
     profile: preloadProfile,
@@ -150,6 +154,8 @@ export function ComicPane({
     },
     [offsets, spreadOfPage]
   );
+  const restoreScrollAnchorRef = useRef(restoreScrollAnchor);
+  restoreScrollAnchorRef.current = restoreScrollAnchor;
 
   const measureSpread = useCallback((spreadIndex: number) => {
     const el = figureRefs.current.get(spreadIndex);
@@ -196,6 +202,7 @@ export function ComicPane({
       figureRefs.current.clear();
       stableScrollAnchorRef.current = undefined;
       resizeScrollAnchorRef.current = undefined;
+      appliedJumpTokenRef.current = undefined;
       resetScrollVelocity();
     };
 
@@ -297,16 +304,22 @@ export function ComicPane({
 
   // ── Restore on jump ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!pageCount || !scrollerRef.current || !jumpRequest) return;
+    if (!shouldApplyJumpRequest(jumpRequest, pageCount, Boolean(scrollerRef.current), appliedJumpTokenRef.current)) {
+      return;
+    }
     const frame = requestAnimationFrame(() => {
-      restoreScrollAnchor({
+      const applied = restoreScrollAnchorRef.current({
         pageIndex: jumpRequest.progress.pageIndex,
         pageOffset: jumpRequest.progress.pageOffset,
         percent: jumpRequest.progress.percent
       });
+      if (applied) {
+        appliedJumpTokenRef.current = jumpRequest.token;
+        onJumpHandled?.(jumpRequest.token);
+      }
     });
     return () => cancelAnimationFrame(frame);
-  }, [jumpRequest, pageCount, restoreScrollAnchor]);
+  }, [jumpRequest, pageCount, onJumpHandled]);
 
   const updateProgress = useCallback(() => {
     const scroller = scrollerRef.current;

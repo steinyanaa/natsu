@@ -1,15 +1,7 @@
 import path from "node:path";
+import type { BookFormat } from "../shared/schema.js";
 
-export type BookFormat =
-  | "epub"
-  | "txt"
-  | "mobi"
-  | "azw3"
-  | "pdf"
-  | "cbz"
-  | "zip"
-  | "cbr"
-  | "rar";
+export type { BookFormat };
 
 export function supportedExtensions(): BookFormat[] {
   return ["epub", "txt", "mobi", "azw3", "pdf", "cbz", "zip", "cbr", "rar"];

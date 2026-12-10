@@ -1,89 +1,88 @@
 import NatsuCore
 import SwiftUI
 
-/// Native SwiftUI comic/manga archive reader hosting `ComicScrollViewRepresentable`,
-/// `ArchivePageEngine`, `ThumbnailCacheActor`, `ComicPageHudView`, and `ComicScrubberView`.
+/// Native macOS Metal GPU-tiled comic/manga reader supporting CBZ, ZIP, CBR, and RAR
+/// archives with Liquid Glass scrubber previews, continuous zoom (45%–180%),
+/// night-mode shaders, and exact resize anchor preservation.
 public struct ComicReaderView: View {
     public let fileURL: URL
     public let format: BookFormat
-    public let preferences: ReaderPreferences
-    public let manualScale: Double
+    @Binding public var preferences: ReaderPreferences
+    @Binding public var manualScale: Double
     public let initialProgress: ReaderProgress?
     public let onProgress: (ReaderProgress) -> Void
 
     @State private var engine: ArchivePageEngine?
-    @State private var thumbnailCache: ThumbnailCacheActor?
     @State private var pageCount: Int = 0
     @State private var currentPage: Int = 0
+    @State private var jumpToPageIndex: Int?
     @State private var jumpToken: Int = 0
-    @State private var jumpTargetPage: Int?
     @State private var loadError: String?
+    @State private var thumbnailCache = ThumbnailCacheActor()
 
     public init(
         fileURL: URL,
         format: BookFormat,
-        preferences: ReaderPreferences,
-        manualScale: Double = 1.0,
+        preferences: Binding<ReaderPreferences>,
+        manualScale: Binding<Double>,
         initialProgress: ReaderProgress? = nil,
         onProgress: @escaping (ReaderProgress) -> Void
     ) {
         self.fileURL = fileURL
         self.format = format
-        self.preferences = preferences
-        self.manualScale = manualScale
+        self._preferences = preferences
+        self._manualScale = manualScale
         self.initialProgress = initialProgress
         self.onProgress = onProgress
     }
 
     public var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             if let loadError {
                 ContentUnavailableView(
-                    "Unable to Open Archive",
+                    "Unable to Open Comic",
                     systemImage: "exclamationmark.triangle",
                     description: Text(loadError)
                 )
-            } else if let engine, let thumbnailCache, pageCount > 0 {
-                ComicScrollViewRepresentable(
+            } else if let engine, pageCount > 0 {
+                ComicMetalCanvasView(
                     engine: engine,
                     pageCount: pageCount,
                     preferences: preferences,
                     manualScale: manualScale,
                     initialProgress: initialProgress,
-                    jumpToPageToken: jumpToken,
-                    jumpTargetPage: jumpTargetPage,
-                    onProgress: onProgress,
-                    onCurrentPageChange: { page in
-                        currentPage = page
+                    jumpToPageIndex: jumpToPageIndex,
+                    jumpToken: jumpToken,
+                    onProgress: { progress in
+                        if let idx = progress.pageIndex {
+                            currentPage = idx
+                        }
+                        onProgress(progress)
+                    },
+                    onManualScaleChanged: { nextScale in
+                        manualScale = nextScale
+                        if preferences.comicFit != .manual {
+                            preferences.comicFit = .manual
+                        }
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VStack {
-                    Spacer()
-
-                    HStack {
-                        Spacer()
-                        ComicPageHudView(currentPage: currentPage, pageCount: pageCount)
+                ComicScrubberView(
+                    pageCount: pageCount,
+                    currentPage: currentPage,
+                    rtl: preferences.readingDirection == .rtl,
+                    engine: engine,
+                    thumbnailCache: thumbnailCache,
+                    onSeek: { pageIndex in
+                        jumpToPageIndex = pageIndex
+                        jumpToken += 1
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 6)
-
-                    ComicScrubberView(
-                        pageCount: pageCount,
-                        currentPage: currentPage,
-                        rtl: preferences.readingDirection == .rtl,
-                        thumbnailCache: thumbnailCache,
-                        onSeek: { page in
-                            jumpTargetPage = page
-                            jumpToken &+= 1
-                        }
-                    )
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 16)
-                }
+                )
+                .padding(.horizontal, 28)
+                .padding(.bottom, 18)
             } else {
-                ProgressView("Indexing \(fileURL.lastPathComponent)...")
+                ProgressView("Opening \(fileURL.lastPathComponent)...")
                     .controlSize(.large)
             }
         }
@@ -91,46 +90,36 @@ public struct ComicReaderView: View {
             await openArchive()
         }
         .onDisappear {
-            let currentEngine = engine
-            let currentThumbs = thumbnailCache
+            let engineToClose = engine
+            let cacheToClear = thumbnailCache
             engine = nil
-            thumbnailCache = nil
             Task {
-                await currentThumbs?.dispose()
-                await currentEngine?.dispose()
+                await cacheToClear.clear()
+                await engineToClose?.dispose()
             }
         }
     }
 
     private func openArchive() async {
-        // Dispose any previous archive cleanly before opening a new one.
-        if let prevThumbs = thumbnailCache {
-            await prevThumbs.dispose()
-        }
-        if let prevEngine = engine {
-            await prevEngine.dispose()
-        }
-
         loadError = nil
-        engine = nil
-        thumbnailCache = nil
         pageCount = 0
-        currentPage = 0
+        currentPage = initialProgress?.pageIndex ?? 0
+        await thumbnailCache.clear()
+        if let existing = engine {
+            await existing.dispose()
+            engine = nil
+        }
 
         do {
-            let newEngine = try ArchivePageEngine(fileURL: fileURL, format: format)
-            await newEngine.installMemoryPressureMonitor()
-            let count = await newEngine.pageCount
-            guard count > 0 else {
-                await newEngine.dispose()
-                loadError = "No supported image pages found in \(fileURL.lastPathComponent)."
+            let opened = try ArchivePageEngine(fileURL: fileURL, format: format)
+            let count = await opened.pageCount
+            if count == 0 {
+                await opened.dispose()
+                loadError = "No supported image pages found in archive."
                 return
             }
-            let newThumbCache = ThumbnailCacheActor(engine: newEngine)
-            self.engine = newEngine
-            self.thumbnailCache = newThumbCache
+            self.engine = opened
             self.pageCount = count
-            self.currentPage = min(count - 1, max(0, initialProgress?.pageIndex ?? 0))
         } catch {
             self.loadError = error.localizedDescription
         }

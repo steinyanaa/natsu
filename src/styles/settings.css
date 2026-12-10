@@ -136,7 +136,7 @@
   height: 18px;
   margin-left: -4px;
   border-radius: 999px;
-  border: 2px solid color-mix(in oklab, var(--md-sys-color-surface) 80%, white);
+  border: 2px solid var(--md-sys-color-surface);
 }
 
 .theme-option:hover {
@@ -384,7 +384,7 @@
 }
 
 .source-test-report.fail .source-test-summary {
-  background: color-mix(in oklab, var(--md-sys-color-error) 14%, transparent);
+  background: color-mix(in oklab, var(--reader-danger, var(--md-sys-color-error)) 16%, transparent);
 }
 
 .source-test-summary strong {
@@ -461,8 +461,8 @@
 }
 
 .source-test-item.fail header span,
-.source-test-reason {
-  color: var(--md-sys-color-error);
+.source-test-item .source-test-reason {
+  color: var(--reader-danger, var(--md-sys-color-error));
 }
 
 .source-kind-list {

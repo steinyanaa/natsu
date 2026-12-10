@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
+import { LiveStatus } from "../components/LiveStatus";
 import { useDialogFocus } from "../components/useDialogFocus";
 import type { DictionaryEntry } from "./dictionary";
 import { lookupWord } from "./dictionary";
@@ -60,7 +61,13 @@ export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProp
           <X size={14} />
         </button>
       </div>
-      {loading && <div className="dict-popover-loading">查询中…</div>}
+      <LiveStatus
+        as="div"
+        variant="status"
+        className={loading ? "dict-popover-loading" : "dict-popover-empty"}
+      >
+        {loading ? "查询中…" : !entries || entries.length === 0 ? "未找到本地释义" : null}
+      </LiveStatus>
       {!loading && entries && entries.length > 0 && (
         <div className="dict-popover-entries">
           {entries.map((entry, i) => (
@@ -70,9 +77,6 @@ export function DictionaryPopover({ word, x, y, onClose }: DictionaryPopoverProp
             </div>
           ))}
         </div>
-      )}
-      {!loading && (!entries || entries.length === 0) && (
-        <div className="dict-popover-empty">未找到本地释义</div>
       )}
       <button type="button" className="dict-online-btn" onClick={openOnline}>
         <ExternalLink size={12} aria-hidden="true" />

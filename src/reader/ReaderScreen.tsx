@@ -1,8 +1,10 @@
 import { ArrowLeft, Bookmark, BookmarkCheck, PanelLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { TextInputDialog } from "../components/TextInputDialog";
+import { ToastRegion, useToast } from "../components/ToastRegion";
 import { createTranslator } from "../i18n";
 import { BookmarkManager } from "./BookmarkManager";
 import { KeymapHint } from "./KeymapHint";
@@ -28,7 +30,6 @@ import { readerNotesExportFileName } from "../export/exportFilename";
 import { captureRemovedBookmarks } from "./bookmarkUndo";
 import { consumeJumpRequest } from "./comicJump";
 import { shouldRevealChromeOnFocus } from "./readerChromeA11y";
-import { readerToastA11y } from "./readerToastA11y";
 import { resolveReaderKeyAction } from "./readerKeyboardNavigation";
 import {
   flushPendingProgress,
@@ -42,11 +43,6 @@ import { shouldRevealChromeFromPointer } from "./readerChromePointer";
 import { resolveTurnDistance } from "./pageTurnDistance";
 
 type ReaderPanelTab = "contents" | "bookmarks" | "notes";
-interface ReaderToast {
-  message: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}
 const loadSettingsPanel = () => import("../settings/SettingsPanel");
 const SettingsPanel = lazy(() =>
   loadSettingsPanel().then((module) => ({ default: module.SettingsPanel }))
@@ -81,7 +77,7 @@ export function ReaderScreen({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [selectedBookmarks, setSelectedBookmarks] = useState<Set<string>>(new Set());
-  const [toast, setToast] = useState<ReaderToast | undefined>();
+  const { toast, showToast, dismissToast, pauseToast, resumeToast } = useToast();
   const [jumpRequest, setJumpRequest] = useState<JumpRequest>();
   const [anchorJumpRequest, setAnchorJumpRequest] = useState<AnchorJumpRequest>();
   const [chapterEta, setChapterEta] = useState("");
@@ -222,10 +218,9 @@ export function ReaderScreen({
       onBookUpdated(updated);
       setPanelTab("bookmarks");
       setTocOpen(true);
-      setToast({ message: t("bookmarkAdded") });
-      window.setTimeout(() => setToast(undefined), 1600);
+      showToast({ message: t("bookmarkAdded") });
     }
-  }, [book.id, onBookUpdated, progress, t]);
+  }, [book.id, onBookUpdated, progress, showToast, t]);
 
   const jumpToBookmark = useCallback((bookmark: BookmarkRecord) => {
     setJumpRequest({ progress: bookmark.progress, token: Date.now() });
@@ -287,11 +282,10 @@ export function ReaderScreen({
         onBookUpdated(updated);
         setSelectedBookmarks(new Set());
         if (removed.length) {
-          setToast({
+          showToast({
             message: `已删除 ${removed.length} 个书签`,
             actionLabel: "撤销",
             onAction: () => {
-              setToast(undefined);
               void (async () => {
                 let next = updated;
                 for (const bookmark of removed) {
@@ -304,11 +298,10 @@ export function ReaderScreen({
               })();
             }
           });
-          window.setTimeout(() => setToast(undefined), 5000);
         }
       }
     },
-    [book.bookmarks, book.id, onBookUpdated]
+    [book.bookmarks, book.id, onBookUpdated, showToast]
   );
 
   const saveHighlight = useCallback(async (highlight: Highlight) => {
@@ -591,7 +584,6 @@ export function ReaderScreen({
     onSwipeLeft: () => scrollReaderByKey(swipeRtl ? -1 : 1, false),
     onSwipeRight: () => scrollReaderByKey(swipeRtl ? 1 : -1, false)
   });
-  const toastA11y = toast ? readerToastA11y(toast.actionLabel) : undefined;
 
   return (
     <main
@@ -797,26 +789,12 @@ export function ReaderScreen({
         />
       )}
 
-      {toast && toastA11y ? (
-        <div
-          className={`reader-toast${toast.onAction ? " actionable" : ""}`}
-          role={toastA11y.role}
-          aria-live={toastA11y.ariaLive}
-          aria-atomic={toastA11y.ariaAtomic}
-        >
-          <span>{toast.message}</span>
-          {toast.actionLabel && toast.onAction ? (
-            <button
-              type="button"
-              className="reader-toast-action"
-              aria-label={toastA11y.actionAriaLabel}
-              onClick={toast.onAction}
-            >
-              {toast.actionLabel}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <ToastRegion
+        toast={toast}
+        onDismiss={dismissToast}
+        onPause={pauseToast}
+        onResume={resumeToast}
+      />
 
       <SearchPanel
         chapters={chapters}
@@ -847,14 +825,16 @@ export function ReaderScreen({
         </Suspense>
       ) : null}
 
-      {pomodoroAlert && (
-        <div className="pomodoro-alert">
-          <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
-          <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
-            ×
-          </IconButton>
-        </div>
-      )}
+      <LiveStatus as="div" variant="alert" className="pomodoro-alert">
+        {pomodoroAlert ? (
+          <>
+            <span>已阅读 {preferences.wellness?.pomodoroMinutes ?? 25} 分钟，去休息一下吧 ☕</span>
+            <IconButton className="icon-button pressable" onClick={dismissPomodoroAlert} label={t("close")}>
+              ×
+            </IconButton>
+          </>
+        ) : null}
+      </LiveStatus>
 
       {showSummary && (
         <DailySummaryCard

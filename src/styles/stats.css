@@ -186,10 +186,12 @@
   position: absolute;
   right: 0;
   bottom: calc(100% + 6px);
-  background: var(--md-sys-color-surface-container-high);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--glass-tier-sheet-bg);
+  background-image: var(--glass-tier-sheet-wash);
+  backdrop-filter: var(--glass-tier-sheet-blur);
+  border: 1px solid var(--glass-line);
   border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--glass-specular-rim), 0 12px 32px rgba(0, 0, 0, 0.28);
   min-width: 160px;
   z-index: 200;
   padding: 6px;
@@ -233,10 +235,12 @@
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--md-sys-color-surface-container-high);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--glass-tier-toolbar-bg);
+  background-image: var(--glass-tier-toolbar-wash);
+  backdrop-filter: var(--glass-tier-toolbar-blur);
+  border: 1px solid var(--glass-line);
   border-radius: 28px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--glass-specular-rim), 0 12px 32px rgba(0, 0, 0, 0.28);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -266,9 +270,12 @@
 
 .command-palette {
   width: min(560px, calc(100vw - 40px));
-  background: var(--md-sys-color-surface-container);
+  background-color: var(--glass-tier-modal-bg);
+  background-image: var(--glass-tier-modal-wash);
+  backdrop-filter: var(--glass-tier-modal-blur);
+  border: 1px solid var(--glass-line);
   border-radius: 18px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--glass-specular-rim), 0 20px 56px rgba(0, 0, 0, 0.42);
   overflow: hidden;
   animation: dialog-in 160ms var(--ease-soft) both;
 }
@@ -282,13 +289,23 @@
   color: var(--md-sys-color-on-surface-variant);
 }
 
+.command-search-row:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--focus-ring-halo);
+}
+
 .command-input {
   flex: 1;
   border: none;
   background: transparent;
   font-size: 17px;
   color: var(--md-sys-color-on-surface);
-  outline: none;
+}
+
+.command-input:focus-visible {
+  outline: var(--focus-ring-width) solid transparent;
+  box-shadow: none;
 }
 
 .command-input::placeholder {
@@ -500,12 +517,14 @@
   font-size: 15px;
   font-weight: 600;
   text-align: center;
-  outline: none;
   transition: border-color 150ms;
 }
 
 .setting-number-input:focus {
-  border-color: var(--md-sys-color-primary);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .setting-unit {
@@ -528,11 +547,19 @@
 /* ── Reader Scrubber ─────────────────────────────────────── */
 .reader-scrubber {
   position: absolute;
-  bottom: 12px;
-  left: 60px;
-  right: 60px;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 96px));
   z-index: 18;
   height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-line);
+  background-color: var(--glass-tier-toolbar-bg);
+  background-image: var(--glass-tier-toolbar-wash);
+  backdrop-filter: var(--glass-tier-toolbar-blur);
+  box-shadow: var(--glass-specular-rim), 0 12px 32px rgb(0 0 0 / 26%);
   display: flex;
   align-items: center;
   transition:
@@ -542,7 +569,7 @@
 
 .reader-shell.controls-hidden .reader-scrubber {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateX(-50%) translateY(8px);
   pointer-events: none;
 }
 
@@ -983,11 +1010,13 @@
   font-size: 13px;
   background: var(--md-sys-color-surface-container-lowest, #fff);
   color: var(--md-sys-color-on-surface, #1c1b1f);
-  outline: none;
   transition: border-color 150ms;
 }
 .source-input:focus {
-  border-color: var(--md-sys-color-primary, #1565c0);
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-halo);
 }
 
 .btn-primary.small,

@@ -6,21 +6,21 @@ import { supportedExtensions } from "../../services/bookFormats.js";
 import {
   getStore,
   bookToClient,
-  updateBook,
-  defaultPreferences,
-  migratePreferences,
-  normalizePreferences
+  booksToClient,
+  updateBook
 } from "../../services/store.js";
+import {
+  buildBackupPayload,
+  importBackupPayload,
+  type RawBackupPayload
+} from "../../services/backup.js";
 import {
   importOneBook,
   queueProgressUpdate
 } from "../../services/library.js";
 import {
   appendSession,
-  getAllSessions,
-  getSessions,
-  mergeSessions,
-  setSessions
+  getAllSessions
 } from "../../services/sessions.js";
 import { recordOrphan } from "../../services/orphans.js";
 import type {
@@ -36,7 +36,7 @@ import type {
 
 export function registerLibraryHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.libraryListBooks, () => {
-    return getStore().get("books", []).map(bookToClient);
+    return booksToClient(getStore().get("books", []));
   });
 
   ipcMain.handle(IPC_CHANNELS.libraryImportBooks, async () => {
@@ -176,7 +176,7 @@ export function registerLibraryHandlers(): void {
     const nextBooks = latestBooks.filter((item) => item.id !== id);
     getStore().set("books", nextBooks);
 
-    return nextBooks.map(bookToClient);
+    return booksToClient(nextBooks);
   });
 
   // 批量删除
@@ -197,7 +197,7 @@ export function registerLibraryHandlers(): void {
     const latestBooks = getStore().get("books", []);
     const nextBooks = latestBooks.filter((b) => !idSet.has(b.id));
     getStore().set("books", nextBooks);
-    return nextBooks.map(bookToClient);
+    return booksToClient(nextBooks);
   });
 
   // 拖放导入（路径列表直接导入）
@@ -237,15 +237,8 @@ export function registerLibraryHandlers(): void {
       filters: [{ name: "JSON", extensions: ["json"] }]
     });
     if (result.canceled || !result.filePath) return false;
-    const books = getStore().get("books", []).map((b) => {
-      const { filePath: _fp, ...rest } = b;
-      // Sessions live in the dedicated store now; re-attach them on export so
-      // the backup file keeps its existing { books: [{ readingSessions }] }
-      // shape and stays importable by older/this version alike.
-      return { ...rest, readingSessions: getSessions(b.id) };
-    });
-    const preferences = getStore().get("preferences");
-    await fs.writeFile(result.filePath, JSON.stringify({ version: 1, books, preferences }, null, 2), "utf-8");
+    const payload = buildBackupPayload();
+    await fs.writeFile(result.filePath, JSON.stringify(payload, null, 2), "utf-8");
     return true;
   });
 
@@ -363,41 +356,13 @@ export function registerLibraryHandlers(): void {
       properties: ["openFile"]
     });
     if (result.canceled || !result.filePaths[0]) return false;
-    let parsed: { version?: number; books?: Partial<BookRecord>[]; preferences?: Partial<ReaderPreferences> };
+    let parsed: RawBackupPayload;
     try {
       const raw = await fs.readFile(result.filePaths[0], "utf-8");
-      parsed = JSON.parse(raw) as typeof parsed;
+      parsed = JSON.parse(raw) as RawBackupPayload;
     } catch {
       return false;
     }
-    if (!parsed || !Array.isArray(parsed.books)) return false;
-    const existing = getStore().get("books", []);
-    const existingByHash = new Map(existing.map((b) => [b.hash, b]));
-    for (const imported of parsed.books) {
-      if (!imported.hash || !imported.id) continue;
-      const match = existingByHash.get(imported.hash);
-      if (match) {
-        // 合并书签、高亮、进度（books[] 不再持有 readingSessions）
-        const merged: BookRecord = {
-          ...match,
-          bookmarks: imported.bookmarks ?? match.bookmarks,
-          highlights: imported.highlights ?? match.highlights,
-          progress: imported.progress ?? match.progress
-        };
-        existingByHash.set(match.hash, merged);
-
-        // 阅读 sessions 路由到独立的 sessions store（合并 + 去重 + 截断）。
-        if (imported.readingSessions && imported.readingSessions.length) {
-          const next = mergeSessions(getSessions(match.id), imported.readingSessions);
-          setSessions(match.id, next);
-        }
-      }
-    }
-    getStore().set("books", [...existingByHash.values()]);
-    if (parsed.preferences) {
-      const userPrefs = getStore().get("preferences");
-      getStore().set("preferences", normalizePreferences(migratePreferences({ ...defaultPreferences(), ...userPrefs, ...parsed.preferences })));
-    }
-    return true;
+    return importBackupPayload(parsed);
   });
 }

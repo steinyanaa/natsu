@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { nowProgress, percentLabel, readerFontStack } from "./utils";
+import {
+  editableEventTarget,
+  interactiveEventTarget,
+  nowProgress,
+  percentLabel,
+  readerFontStack
+} from "./utils";
 import type { ReaderPreferences, ReaderProgress } from "../types";
 
 function prefs(patch: Partial<ReaderPreferences>): ReaderPreferences {
@@ -52,5 +58,54 @@ describe("percentLabel", () => {
   it("clamps out-of-range values to 0–100", () => {
     expect(percentLabel(progress(-0.5))).toBe("0%");
     expect(percentLabel(progress(1.5))).toBe("100%");
+  });
+});
+
+function mockTarget(matchedSelectors: string[]): EventTarget {
+  return {
+    closest(selector: string) {
+      const parts = selector.split(",").map((part) => part.trim());
+      return parts.some((part) => matchedSelectors.includes(part)) ? ({} as Element) : null;
+    }
+  } as unknown as EventTarget;
+}
+
+describe("editableEventTarget & interactiveEventTarget", () => {
+  it("returns false for null or non-element targets", () => {
+    expect(editableEventTarget(null)).toBe(false);
+    expect(interactiveEventTarget(null)).toBe(false);
+    expect(interactiveEventTarget({} as EventTarget)).toBe(false);
+  });
+
+  it("matches editable inputs in both helpers", () => {
+    for (const sel of ["input", "textarea", "select", "[contenteditable='true']"]) {
+      const target = mockTarget([sel]);
+      expect(editableEventTarget(target)).toBe(true);
+      expect(interactiveEventTarget(target)).toBe(true);
+    }
+  });
+
+  it("matches interactive controls in interactiveEventTarget but not editableEventTarget", () => {
+    for (const sel of [
+      "button",
+      "a[href]",
+      "[role='button']",
+      "[role='radio']",
+      "[role='slider']",
+      "[role='menuitem']",
+      "[role='menuitemcheckbox']",
+      "[role='checkbox']",
+      "[role='switch']"
+    ]) {
+      const target = mockTarget([sel]);
+      expect(editableEventTarget(target)).toBe(false);
+      expect(interactiveEventTarget(target)).toBe(true);
+    }
+  });
+
+  it("returns false for plain non-interactive content", () => {
+    const target = mockTarget(["div", "p", "article"]);
+    expect(editableEventTarget(target)).toBe(false);
+    expect(interactiveEventTarget(target)).toBe(false);
   });
 });

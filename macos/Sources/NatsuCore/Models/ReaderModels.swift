@@ -274,6 +274,28 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
         self.preloadIntensity = preloadIntensity
         self.reduceMotion = reduceMotion
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.readerMode = try container.decodeIfPresent(ReaderMode.self, forKey: .readerMode) ?? .scroll
+        self.fontSize = try container.decodeIfPresent(Double.self, forKey: .fontSize) ?? 18
+        self.lineHeight = try container.decodeIfPresent(Double.self, forKey: .lineHeight) ?? 1.75
+        self.columnWidth = try container.decodeIfPresent(Double.self, forKey: .columnWidth) ?? 720
+        self.fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? "serif"
+        self.readerColorPreset = try container.decodeIfPresent(ReaderColorPreset.self, forKey: .readerColorPreset) ?? .default
+        self.justify = try container.decodeIfPresent(Bool.self, forKey: .justify) ?? true
+        self.hyphenate = try container.decodeIfPresent(Bool.self, forKey: .hyphenate) ?? false
+        self.dropCap = try container.decodeIfPresent(Bool.self, forKey: .dropCap) ?? false
+        self.readingFocus = try container.decodeIfPresent(Bool.self, forKey: .readingFocus) ?? false
+        self.comicFit = try container.decodeIfPresent(ComicFitMode.self, forKey: .comicFit) ?? .width
+        self.comicLayout = try container.decodeIfPresent(ComicLayout.self, forKey: .comicLayout) ?? .single
+        self.readingDirection = try container.decodeIfPresent(ReadingDirection.self, forKey: .readingDirection) ?? .ltr
+        self.comicCoverSolo = try container.decodeIfPresent(Bool.self, forKey: .comicCoverSolo) ?? true
+        self.mangaSnapToPage = try container.decodeIfPresent(Bool.self, forKey: .mangaSnapToPage) ?? true
+        self.comicNightFilter = try container.decodeIfPresent(ComicNightFilter.self, forKey: .comicNightFilter) ?? .off
+        self.preloadIntensity = try container.decodeIfPresent(ReaderPreloadIntensity.self, forKey: .preloadIntensity) ?? .balanced
+        self.reduceMotion = try container.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? false
+    }
 }
 
 public struct NoteOverlay: Equatable, Sendable {
@@ -355,6 +377,18 @@ public struct EpubSpineChapterDescriptor: Identifiable, Equatable, Sendable {
 }
 
 public struct PdfScrollAnchor: Equatable, Sendable {
+    public let pageIndex: Int
+    public let pageOffset: Double
+    public let percent: Double
+
+    public init(pageIndex: Int, pageOffset: Double, percent: Double) {
+        self.pageIndex = max(0, pageIndex)
+        self.pageOffset = max(0, pageOffset)
+        self.percent = max(0, min(1, percent))
+    }
+}
+
+public struct ComicScrollAnchor: Equatable, Sendable {
     public let pageIndex: Int
     public let pageOffset: Double
     public let percent: Double

@@ -1452,7 +1452,7 @@
 
 .comic-scrubber-track:focus-visible {
   outline: 2px solid var(--md-sys-color-primary, #35a7d8);
-  outline-offset: 5px;
+  outline-offset: 6px;
 }
 
 .comic-scrubber-fill {
@@ -2029,6 +2029,20 @@ dialog.modal-dialog.keymap-hint-dialog::backdrop {
   align-items: center;
   margin-bottom: 8px;
   font-weight: 700;
+}
+.keymap-hint-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid color-mix(in oklab, var(--reader-ink, #000) 10%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.keymap-hint-list li.keymap-disabled {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 .keymap-hint-list {
   list-style: none;

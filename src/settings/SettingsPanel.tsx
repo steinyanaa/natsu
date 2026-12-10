@@ -4,10 +4,12 @@ import { useId, useState } from "react";
 import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { useDialogFocus } from "../components/useDialogFocus";
+import { contrastRatio } from "../designSystem";
 import { createTranslator, type TranslationKey } from "../i18n";
 import { PresetsRow } from "../onlineSources/PresetsRow";
 import { OnlineSourceManager } from "../onlineSources/OnlineSourceManager";
 import { readerFontStack } from "../reader/utils";
+import { deriveCustomColorsForMode, isDefaultCustomColors, resolveThemeTokens } from "../themeEngine";
 import { themeOptions } from "../themes";
 import { defaultCustomSource, parseSourcePack } from "./sourcePack";
 import { ChoiceList, CodeTextSetting, ColorSetting, RangeSetting, TextSetting, ToggleSetting } from "./SettingsControls";
@@ -54,6 +56,23 @@ export function SettingsPanel({
   onClose: () => void;
   onChange: (preferences: Partial<ReaderPreferences>) => void;
 }) {
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => setSystemPrefersDark(media.matches);
+    handleChange();
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
   const updateCustomColor = (key: keyof ThemeCustomColors, value: string) => {
     onChange({
       themeSource: "custom",
@@ -63,6 +82,43 @@ export function SettingsPanel({
       }
     });
   };
+
+  const handleThemeSourceChange = (nextSource: ReaderPreferences["themeSource"]) => {
+    if (
+      nextSource === "custom" &&
+      preferences.themeSource !== "custom" &&
+      isDefaultCustomColors(preferences.customColors)
+    ) {
+      onChange({
+        themeSource: "custom",
+        customColors: deriveCustomColorsForMode(preferences, systemPrefersDark)
+      });
+      return;
+    }
+    onChange({ themeSource: nextSource });
+  };
+
+  const resetCustomColorsToMode = () => {
+    onChange({
+      themeSource: "custom",
+      customColors: deriveCustomColorsForMode(
+        { ...preferences, themeSource: "preset" },
+        systemPrefersDark
+      )
+    });
+  };
+
+  const customPreview = React.useMemo(() => {
+    const { tokens } = resolveThemeTokens(
+      { ...preferences, themeSource: "custom" },
+      systemPrefersDark
+    );
+    const bodyContrast = contrastRatio(tokens.primaryInk, tokens.paperSurface);
+    const mutedContrast = contrastRatio(tokens.mutedInk, tokens.paperSurface);
+    const buttonContrast = contrastRatio(tokens.onAccent, tokens.accent);
+    const passesAA = bodyContrast >= 4.5 && mutedContrast >= 4.5 && buttonContrast >= 4.5;
+    return { tokens, passesAA };
+  }, [preferences, systemPrefersDark]);
   const [draftSourceName, setDraftSourceName] = useState("");
   const [draftSourceValue, setDraftSourceValue] = useState("");
   const [draftSourceKind, setDraftSourceKind] = useState<OnlineSourceKind>("url");
@@ -248,9 +304,10 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("themeMode")}>
+      <SettingGroup label={t("themeMode")} headingId="setting-group-theme-mode">
         <SegmentedControl
           value={preferences.themeMode}
+          ariaLabelledBy="setting-group-theme-mode"
           options={[
             ["system", t("modeSystem")],
             ["light", t("modeLight")],
@@ -260,15 +317,16 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("themeSource")}>
+      <SettingGroup label={t("themeSource")} headingId="setting-group-theme-source">
         <SegmentedControl
           value={preferences.themeSource}
+          ariaLabelledBy="setting-group-theme-source"
           options={[
             ["preset", t("sourcePreset")],
             ["seed", t("sourceSeed")],
             ["custom", t("sourceCustom")]
           ]}
-          onChange={(themeSource) => onChange({ themeSource: themeSource as ReaderPreferences["themeSource"] })}
+          onChange={(themeSource) => handleThemeSourceChange(themeSource as ReaderPreferences["themeSource"])}
         />
       </SettingGroup>
 
@@ -319,6 +377,51 @@ export function SettingsPanel({
       </SettingGroup>
 
       <SettingGroup label={t("customColors")}>
+        <div
+          className={`contrast-preview-card ${customPreview.tokens.isDark ? "is-dark" : "is-light"}`}
+          style={{
+            background: customPreview.tokens.paperSurface,
+            borderColor: customPreview.tokens.hairlineSeparator,
+            color: customPreview.tokens.primaryInk
+          }}
+        >
+          <div className="contrast-preview-head">
+            <div className="contrast-preview-copy">
+              <p className="contrast-preview-body" style={{ color: customPreview.tokens.primaryInk }}>
+                {t("contrastPreviewBody")}
+              </p>
+              <p className="contrast-preview-muted" style={{ color: customPreview.tokens.mutedInk }}>
+                {t("contrastPreviewMuted")}
+              </p>
+            </div>
+            <span className={`contrast-preview-badge ${customPreview.passesAA ? "pass" : "warn"}`}>
+              {t(customPreview.passesAA ? "contrastStatusPass" : "contrastStatusWarn")}
+            </span>
+          </div>
+          <div className="contrast-preview-actions">
+            <span
+              className="contrast-preview-cta"
+              style={{
+                background: customPreview.tokens.accent,
+                color: customPreview.tokens.onAccent
+              }}
+            >
+              {t("contrastPreviewButton")}
+            </span>
+            <button
+              type="button"
+              className="contrast-preview-reset pressable"
+              style={{
+                borderColor: customPreview.tokens.hairlineSeparator,
+                color: customPreview.tokens.mutedInk,
+                background: customPreview.tokens.elevatedOverlay
+              }}
+              onClick={resetCustomColorsToMode}
+            >
+              {t("resetCustomToMode")}
+            </button>
+          </div>
+        </div>
         <ColorSetting
           label={t("primaryColor")}
           value={preferences.customColors.primary}
@@ -341,9 +444,10 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("language")}>
+      <SettingGroup label={t("language")} headingId="setting-group-language">
         <SegmentedControl
           value={preferences.language}
+          ariaLabelledBy="setting-group-language"
           options={[
             ["zh-CN", t("zh")],
             ["ja-JP", t("ja")],
@@ -353,9 +457,10 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label={t("motion")}>
+      <SettingGroup label={t("motion")} headingId="setting-group-motion">
         <SegmentedControl
           value={preferences.motion}
+          ariaLabelledBy="setting-group-motion"
           options={[
             ["full", t("fullMotion")],
             ["gentle", t("gentleMotion")],
@@ -372,9 +477,10 @@ export function SettingsPanel({
 
       <SettingSection label="翻页" />
 
-      <SettingGroup label={t("readerMode")}>
+      <SettingGroup label={t("readerMode")} headingId="setting-group-reader-mode">
         <SegmentedControl
           value={preferences.readerMode}
+          ariaLabelledBy="setting-group-reader-mode"
           options={[
             ["scroll", t("scroll")],
             ["paged", t("paged")]
@@ -383,11 +489,20 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      <SettingGroup label="翻页动效">
+      <SettingGroup label="翻页动效" headingId="setting-group-page-turn-style">
         <SegmentedControl
           value={preferences.pageTurnStyle ?? "slide"}
+          ariaLabelledBy="setting-group-page-turn-style"
           options={[["slide", "滑动"], ["fade", "淡入"], ["curl", "卷曲"], ["none", "无"]]}
           onChange={(v) => onChange({ pageTurnStyle: v as ReaderPreferences["pageTurnStyle"] })}
+        />
+      </SettingGroup>
+
+      <SettingGroup label="快捷键">
+        <ToggleSetting
+          label="启用单键快捷键（空格、I、[、]、,、.、?）"
+          checked={preferences.singleKeyShortcuts ?? true}
+          onChange={(singleKeyShortcuts) => onChange({ singleKeyShortcuts })}
         />
       </SettingGroup>
 
@@ -515,9 +630,10 @@ export function SettingsPanel({
         unit="px"
         onChange={(columnWidth) => onChange({ columnWidth })}
       />
-      <SettingGroup label="页边距">
+      <SettingGroup label="页边距" headingId="setting-group-page-margin">
         <SegmentedControl
           value={preferences.pageMargin}
+          ariaLabelledBy="setting-group-page-margin"
           options={[
             ["narrow", "紧凑"],
             ["normal", "标准"],
@@ -583,9 +699,10 @@ export function SettingsPanel({
         onChange={(autoAlign) => onChange({ autoAlign })}
       />
 
-      <SettingGroup label="漫画 / PDF 适配">
+      <SettingGroup label="漫画 / PDF 适配" headingId="setting-group-comic-fit">
         <SegmentedControl
           value={preferences.comicFit}
+          ariaLabelledBy="setting-group-comic-fit"
           options={[
             ["width", "宽"],
             ["height", "高"],
@@ -596,9 +713,10 @@ export function SettingsPanel({
           onChange={(comicFit) => onChange({ comicFit: comicFit as ReaderPreferences["comicFit"] })}
         />
       </SettingGroup>
-      <SettingGroup label="漫画布局">
+      <SettingGroup label="漫画布局" headingId="setting-group-comic-layout">
         <SegmentedControl
           value={preferences.comicLayout}
+          ariaLabelledBy="setting-group-comic-layout"
           options={[
             ["single", "单页"],
             ["double", "双页"],
@@ -625,9 +743,10 @@ export function SettingsPanel({
           }
         />
       </SettingGroup>
-      <SettingGroup label="阅读方向">
+      <SettingGroup label="阅读方向" headingId="setting-group-reading-direction">
         <SegmentedControl
           value={preferences.readingDirection}
+          ariaLabelledBy="setting-group-reading-direction"
           options={[
             ["ltr", "从左到右"],
             ["rtl", "从右到左（日漫）"]
@@ -642,9 +761,10 @@ export function SettingsPanel({
         checked={preferences.comicCoverSolo}
         onChange={(comicCoverSolo) => onChange({ comicCoverSolo })}
       />
-      <SettingGroup label="漫画夜间滤镜">
+      <SettingGroup label="漫画夜间滤镜" headingId="setting-group-comic-night-filter">
         <SegmentedControl
           value={preferences.comicNightFilter ?? "off"}
+          ariaLabelledBy="setting-group-comic-night-filter"
           options={[
             ["off", "关"],
             ["sepia", "暖色"],
@@ -747,10 +867,18 @@ export function SettingsPanel({
   );
 }
 
-function SettingGroup({ label, children }: { label: string; children: React.ReactNode }) {
+function SettingGroup({
+  label,
+  headingId,
+  children
+}: {
+  label: string;
+  headingId?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="setting-group">
-      <h3>{label}</h3>
+      <h3 id={headingId}>{label}</h3>
       {children}
     </section>
   );

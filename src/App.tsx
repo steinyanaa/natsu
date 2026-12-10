@@ -22,6 +22,7 @@ import { LoadingStrip } from "./reader/ReaderState";
 import { applyReaderTheme } from "./themeEngine";
 import { extractSeedFromImage } from "./reader/coverThemeColor";
 import type { BookRecord, Collection, ReaderPreferences } from "./types";
+import { extractDroppedFilePaths } from "./app/droppedFilePaths";
 import { useLibrary } from "./app/useLibrary";
 import { useReaderNavigation } from "./app/useReaderNavigation";
 import { useCovers } from "./app/useCovers";
@@ -342,11 +343,10 @@ export function App() {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setDragActive(false);
-    const paths: string[] = [];
-    for (const file of Array.from(e.dataTransfer.files)) {
-      const p = (file as File & { path?: string }).path;
-      if (p) paths.push(p);
-    }
+    const paths = extractDroppedFilePaths(
+      e.dataTransfer.files,
+      (file) => window.readerApi.getPathForFile(file)
+    );
     if (!paths.length) return;
     setImporting(true);
     try {

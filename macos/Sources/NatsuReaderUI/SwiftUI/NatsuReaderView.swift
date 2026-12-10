@@ -191,6 +191,8 @@ public struct NatsuReaderView: View {
                 self.parsedDocument = try MobiDocumentParser.parse(fileURL: fileURL)
             case .pdf:
                 break
+            case .cbz, .zip, .cbr, .rar:
+                self.loadError = "Unsupported text reader format: \(format.rawValue)"
             }
         } catch {
             self.loadError = error.localizedDescription

@@ -32,6 +32,10 @@ Thumbs.db
 # Electron cache
 .electron/
 
-# Swift Package Manager
+# SwiftPM and Xcode
 .build/
 .swiftpm/
+DerivedData/
+xcuserdata/
+macos/Natsu.xcodeproj/
+macos/build/

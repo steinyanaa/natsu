@@ -1,17 +1,5 @@
 import Foundation
 
-public enum BookFormat: String, Codable, CaseIterable, Sendable {
-    case epub
-    case txt
-    case mobi
-    case azw3
-    case pdf
-
-    public static func from(fileURL: URL) -> BookFormat? {
-        BookFormat(rawValue: fileURL.pathExtension.lowercased())
-    }
-}
-
 public enum ReaderMode: String, Codable, CaseIterable, Sendable {
     case scroll
     case paged

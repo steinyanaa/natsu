@@ -1434,7 +1434,8 @@
   z-index: 7;
 }
 
-.reader-shell.controls-visible .comic-scrubber {
+.reader-shell.controls-visible .comic-scrubber,
+.comic-scrubber:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1447,6 +1448,11 @@
   background: color-mix(in srgb, var(--md-sys-color-on-surface, #444) 22%, transparent);
   cursor: pointer;
   touch-action: none;
+}
+
+.comic-scrubber-track:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #35a7d8);
+  outline-offset: 5px;
 }
 
 .comic-scrubber-fill {
@@ -2226,6 +2232,15 @@
 .notes-item:focus-within .notes-item-remove,
 .notes-item-remove:focus-visible {
   opacity: 1;
+}
+.notes-item-remove:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+@media (hover: none), (pointer: coarse) {
+  .notes-item-remove {
+    opacity: 1;
+  }
 }
 
 /* ── 全书搜索面板 ── */

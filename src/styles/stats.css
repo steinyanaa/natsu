@@ -895,6 +895,12 @@
   pointer-events: none;
 }
 
+.reader-shell.controls-hidden .reader-scrubber:focus-within {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
 .reader-shell.immersive .reader-scrubber {
   display: none;
 }

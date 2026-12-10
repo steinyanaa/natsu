@@ -25,13 +25,15 @@ export function ComicPane({
   preferences,
   t,
   jumpRequest,
-  onProgress
+  onProgress,
+  onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
   onProgress: (progress: ReaderProgress) => void;
+  onRevealChrome?: () => void;
 }) {
   const [pageCount, setPageCount] = useState(0);
   const [pageUrls, setPageUrls] = useState<string[]>([]);
@@ -491,6 +493,7 @@ export function ComicPane({
         rtl={rtl}
         onSeek={jumpToPage}
         requestThumb={requestThumb}
+        onFocusCapture={onRevealChrome}
       />
     </div>
   );

@@ -597,12 +597,16 @@ button {
   --active-index: 0;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--segments), minmax(72px, 1fr));
+  grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
   gap: 0;
   min-height: 36px;
   padding: 4px;
   border-radius: 10px;
   background: color-mix(in oklab, var(--reader-ink) 6%, transparent);
+}
+
+.shelf-toolbar .segmented-control {
+  grid-template-columns: repeat(var(--segments), minmax(72px, 1fr));
 }
 
 .segmented-control::after {

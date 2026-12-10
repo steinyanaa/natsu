@@ -28,6 +28,7 @@ export function ReaderStage({
   onHighlightSave,
   onHighlightRemove,
   onRegisterPageTurn,
+  onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
@@ -42,6 +43,7 @@ export function ReaderStage({
   onHighlightSave?: (highlight: Highlight) => void;
   onHighlightRemove?: (highlightIds: string[]) => void;
   onRegisterPageTurn?: (handler: ((direction: 1 | -1) => void) | null) => void;
+  onRevealChrome?: () => void;
 }) {
   if (book.format === "txt") {
     return (
@@ -117,7 +119,14 @@ export function ReaderStage({
   if (isComic(book.format)) {
     return (
       <Suspense fallback={<LoadingState label={t("loading")} />}>
-        <ComicPane book={book} preferences={preferences} t={t} jumpRequest={jumpRequest} onProgress={onProgress} />
+        <ComicPane
+          book={book}
+          preferences={preferences}
+          t={t}
+          jumpRequest={jumpRequest}
+          onProgress={onProgress}
+          onRevealChrome={onRevealChrome}
+        />
       </Suspense>
     );
   }

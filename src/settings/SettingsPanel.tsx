@@ -3,6 +3,7 @@ import * as React from "react";
 import { useId, useState } from "react";
 import { IconButton } from "../components/IconButton";
 import { SegmentedControl } from "../components/SegmentedControl";
+import { useDialogFocus } from "../components/useDialogFocus";
 import { createTranslator, type TranslationKey } from "../i18n";
 import { PresetsRow } from "../onlineSources/PresetsRow";
 import { OnlineSourceManager } from "../onlineSources/OnlineSourceManager";
@@ -10,7 +11,7 @@ import { readerFontStack } from "../reader/utils";
 import { themeOptions } from "../themes";
 import { defaultCustomSource, parseSourcePack } from "./sourcePack";
 import { ChoiceList, CodeTextSetting, ColorSetting, RangeSetting, TextSetting, ToggleSetting } from "./SettingsControls";
-import { settingsPanelDialogAttributes, shouldCloseSettingsPanelOnKey } from "./settingsPanelA11y";
+import { settingsPanelDialogAttributes } from "./settingsPanelA11y";
 import type {
   OnlineSource,
   OnlineSourceKind,
@@ -70,26 +71,17 @@ export function SettingsPanel({
   const [sourceTestQuery, setSourceTestQuery] = useState("村上春树");
   const [sourceTestReport, setSourceTestReport] = useState<OnlineSourceTestReport | undefined>();
   const [sourceTestLoadingId, setSourceTestLoadingId] = useState<string | undefined>();
+  const panelRef = React.useRef<HTMLElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const dailyGoalId = useId();
   const dailyGoalUnitId = useId();
 
-  React.useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (shouldCloseSettingsPanelOnKey(event.key, open)) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
+  useDialogFocus({
+    open,
+    containerRef: panelRef,
+    initialFocusRef: closeButtonRef,
+    onClose
+  });
 
   const updateSource = (sourceId: string, patch: Partial<OnlineSource>) => {
     onChange({
@@ -193,16 +185,14 @@ export function SettingsPanel({
 
   return (
     <>
-      <button
+      <div
         className={`settings-scrim ${open ? "open" : ""}`}
-        type="button"
-        tabIndex={open ? 0 : -1}
-        aria-hidden={!open}
-        aria-label={t("close")}
+        aria-hidden="true"
         onClick={onClose}
       />
       <aside
         id="settings-panel"
+        ref={panelRef}
         className={`settings-panel ${open ? "open" : ""}`}
         {...settingsPanelDialogAttributes(open, "settings-panel-title")}
       >

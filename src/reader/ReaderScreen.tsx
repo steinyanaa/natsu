@@ -461,7 +461,7 @@ export function ReaderScreen({
   }, [hideChrome, revealChrome]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent) => {
-    if (editableEventTarget(event.target)) {
+    if (event.defaultPrevented || editableEventTarget(event.target)) {
       return;
     }
 
@@ -738,6 +738,7 @@ export function ReaderScreen({
             onHighlightSave={saveHighlight}
             onHighlightRemove={removeHighlights}
             onRegisterPageTurn={registerPageTurn}
+            onRevealChrome={revealChrome}
           />
         </ReaderErrorBoundary>
       </section>

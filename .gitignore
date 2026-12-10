@@ -31,3 +31,7 @@ Thumbs.db
 
 # Electron cache
 .electron/
+
+# SwiftPM build outputs
+macos/.build/
+macos/.swiftpm/

@@ -51,8 +51,10 @@ export function registerZlibHandlers(): void {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        loginWin.webContents.off("did-navigate", onNavigate);
         if (!loginWin.isDestroyed()) {
+          if (!loginWin.webContents.isDestroyed()) {
+            loginWin.webContents.off("did-navigate", onNavigate);
+          }
           loginWin.off("closed", onClosed);
           loginWin.destroy();
         }

@@ -30,7 +30,12 @@ import { consumeJumpRequest } from "./comicJump";
 import { shouldRevealChromeOnFocus } from "./readerChromeA11y";
 import { readerToastA11y } from "./readerToastA11y";
 import { resolveReaderKeyAction } from "./readerKeyboardNavigation";
-import { shouldPersistProgress, shouldUpdateProgressState } from "./readerProgressPersistence";
+import {
+  flushPendingProgress,
+  flushProgressBeforeBack,
+  shouldPersistProgress,
+  shouldUpdateProgressState
+} from "./readerProgressPersistence";
 import { shouldPersistReadingSession } from "./readingSessionPersistence";
 import { formatChapterEta } from "./chapterEta";
 import { shouldRevealChromeFromPointer } from "./readerChromePointer";
@@ -107,7 +112,21 @@ export function ReaderScreen({
     void window.readerApi.getGoalStats().then(setGoalStats);
   }, []);
 
-  const handleBack = useCallback(() => {
+  const handleBack = useCallback(async () => {
+    const flushOptions = {
+      bookId: book.id,
+      latestProgress: latestProgressRef.current,
+      lastSavedPercent: lastSavedPercentRef.current,
+      clearPendingTimer: () => {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = undefined;
+      },
+      markSavedPercent: (percent: number) => {
+        lastSavedPercentRef.current = percent;
+      },
+      saveProgress: (id: string, next: ReaderProgress) => window.readerApi.saveProgress(id, next)
+    };
+
     const elapsedMins = (Date.now() - sessionStartRef.current) / 60_000;
     const today = new Date().toDateString();
     const lastShown = localStorage.getItem("lastSummaryDate");
@@ -117,12 +136,18 @@ export function ReaderScreen({
       elapsedMins >= 5 &&
       lastShown !== today
     ) {
+      try {
+        await flushPendingProgress(flushOptions);
+      } catch {
+        // Do not block summary display if saving progress fails.
+      }
       localStorage.setItem("lastSummaryDate", today);
       setShowSummary(true);
       return;
     }
-    onBack();
-  }, [onBack, preferences.wellness]);
+
+    await flushProgressBeforeBack(flushOptions, onBack);
+  }, [book.id, onBack, preferences.wellness]);
 
   const toggleSettings = useCallback(() => {
     if (settingsOpen) {
@@ -590,7 +615,7 @@ export function ReaderScreen({
         inert={Boolean(preferences.immersive)}
         onFocusCapture={handleToolbarFocus}
       >
-        <button className="soft-button pressable" onClick={handleBack}>
+        <button className="soft-button pressable" onClick={() => void handleBack()}>
           <ArrowLeft size={18} />
           <span>{t("back")}</span>
         </button>

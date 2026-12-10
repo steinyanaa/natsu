@@ -14,6 +14,11 @@ import {
   mergeSessions,
   setAllSessions
 } from "./sessions.js";
+import {
+  consumePendingProgress,
+  getPendingProgress,
+  registerProgressStore
+} from "./progressBuffer.js";
 
 let storeInstance: Store<StoreShape> | undefined;
 
@@ -36,6 +41,8 @@ export function getStore(): Store<StoreShape> {
   }
   return storeInstance;
 }
+
+registerProgressStore(getStore);
 
 export function systemLanguage(): ReaderPreferences["language"] {
   const locale = app.getLocale().toLowerCase();
@@ -294,6 +301,7 @@ export function bookToClient(
   preloadedSessions?: Map<string, ReadingSession[]>
 ): ClientBookRecord {
   const { filePath: _filePath, ...publicBook } = book;
+  const pendingProgress = getPendingProgress(book.id);
 
   // Sessions now live in their own store. Merge them back onto the client
   // record so the renderer contract (book.readingSessions) is unchanged. Guard
@@ -318,6 +326,7 @@ export function bookToClient(
 
   return {
     ...publicBook,
+    ...(pendingProgress ? { progress: pendingProgress } : {}),
     highlights: publicBook.highlights ?? [],
     readingSessions,
     fileUrl: `manga-reader://book/${encodeURIComponent(book.id)}`
@@ -345,7 +354,9 @@ export function updateBook(id: string, updater: (book: BookRecord) => BookRecord
       return book;
     }
 
-    changed = updater(book);
+    const pendingProgress = consumePendingProgress(id);
+    const current = pendingProgress ? { ...book, progress: pendingProgress } : book;
+    changed = updater(current);
     return changed;
   });
 

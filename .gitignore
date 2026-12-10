@@ -31,3 +31,7 @@ Thumbs.db
 
 # Electron cache
 .electron/
+
+# Swift Package Manager
+.build/
+.swiftpm/

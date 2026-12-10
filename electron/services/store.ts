@@ -1,5 +1,5 @@
 import { app } from "electron";
-import Store from "electron-store";
+import type Store from "electron-store";
 import type {
   ReaderPreferences,
   OnlineSource,
@@ -14,6 +14,7 @@ import {
   mergeSessions,
   setAllSessions
 } from "./sessions.js";
+import { openStoreWithRecovery } from "./storeRecovery.js";
 import {
   consumePendingProgress,
   getPendingProgress,
@@ -24,7 +25,7 @@ let storeInstance: Store<StoreShape> | undefined;
 
 export function initStore(): Store<StoreShape> {
   if (storeInstance) return storeInstance;
-  storeInstance = new Store<StoreShape>({
+  storeInstance = openStoreWithRecovery<StoreShape>({
     name: "natsu",
     defaults: {
       books: [],

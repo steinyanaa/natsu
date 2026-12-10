@@ -27,6 +27,7 @@ export function ReaderStage({
   highlights,
   onHighlightSave,
   onHighlightRemove,
+  onRegisterPageTurn,
   onRevealChrome
 }: {
   book: BookRecord;
@@ -41,6 +42,7 @@ export function ReaderStage({
   highlights?: Highlight[];
   onHighlightSave?: (highlight: Highlight) => void;
   onHighlightRemove?: (highlightIds: string[]) => void;
+  onRegisterPageTurn?: (handler: ((direction: 1 | -1) => void) | null) => void;
   onRevealChrome?: () => void;
 }) {
   if (book.format === "txt") {
@@ -59,6 +61,7 @@ export function ReaderStage({
         highlights={highlights}
         onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
+        onRegisterPageTurn={onRegisterPageTurn}
       />
     );
   }
@@ -79,6 +82,7 @@ export function ReaderStage({
         highlights={highlights}
         onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
+        onRegisterPageTurn={onRegisterPageTurn}
       />
     );
   }
@@ -99,6 +103,7 @@ export function ReaderStage({
         highlights={highlights}
         onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
+        onRegisterPageTurn={onRegisterPageTurn}
       />
     );
   }

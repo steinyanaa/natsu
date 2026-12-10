@@ -9,15 +9,19 @@ const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown
 const mockShowSaveDialog = vi.fn();
 const mockShowOpenDialog = vi.fn();
 
+let mockRm = false;
+let rmHook: ((targetPath: string) => Promise<void>) | null = null;
+const recordOrphanMock = vi.fn(async (_filePath: string) => {});
+
 vi.mock("electron", () => ({
   app: {
     getLocale: () => "en-US",
     getPath: () => os.tmpdir()
   },
   ipcMain: {
-    handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
+    handle: vi.fn((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
       handlers.set(channel, fn);
-    }
+    })
   },
   dialog: {
     showSaveDialog: (...args: unknown[]) => mockShowSaveDialog(...args),
@@ -55,6 +59,31 @@ vi.mock("electron-store", () => {
   return { default: FakeStore };
 });
 
+vi.mock("node:fs/promises", async () => {
+  const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  const rm = vi.fn(async (targetPath: Parameters<typeof actual.rm>[0], options?: Parameters<typeof actual.rm>[1]) => {
+    if (mockRm) {
+      if (rmHook) {
+        await rmHook(String(targetPath));
+      }
+      return;
+    }
+    return actual.rm(targetPath, options);
+  });
+  return {
+    ...actual,
+    default: {
+      ...actual,
+      rm
+    },
+    rm
+  };
+});
+
+vi.mock("../../services/orphans.js", () => ({
+  recordOrphan: (filePath: string) => recordOrphanMock(filePath)
+}));
+
 import { IPC_CHANNELS } from "../channels";
 import type { BookRecord, ClientBookRecord, ReaderProgress } from "../types";
 import { getStore, initStore } from "../../services/store";
@@ -74,6 +103,16 @@ function invoke<T = unknown>(channel: string, ...args: unknown[]): T {
   return handler({}, ...args) as T;
 }
 
+function deferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 function makeProgress(percent: number, current = Math.round(percent * 100)): ReaderProgress {
   return {
     kind: "text",
@@ -84,7 +123,7 @@ function makeProgress(percent: number, current = Math.round(percent * 100)): Rea
   };
 }
 
-function makeBook(id: string, progress?: ReaderProgress): BookRecord {
+function makeBook(id: string, overrides: Partial<BookRecord> = {}): BookRecord {
   return {
     id,
     hash: `hash-${id}`,
@@ -97,7 +136,7 @@ function makeBook(id: string, progress?: ReaderProgress): BookRecord {
     bookmarks: [],
     highlights: [],
     coverSeed: 1,
-    progress
+    ...overrides
   };
 }
 
@@ -106,6 +145,9 @@ describe("library IPC handlers with read-through progress buffer", () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
+    mockRm = false;
+    rmHook = null;
+    recordOrphanMock.mockClear();
     backing.clear();
     handlers.clear();
     mockShowSaveDialog.mockReset();
@@ -126,7 +168,7 @@ describe("library IPC handlers with read-through progress buffer", () => {
   it("returns queued progress from libraryListBooks, libraryOpenBook, and librarySaveReadingSession within 5s", () => {
     const initial = makeProgress(0.1, 10);
     const next = makeProgress(0.55, 55);
-    getStore().set("books", [makeBook("b1", initial)]);
+    getStore().set("books", [makeBook("b1", { progress: initial })]);
 
     invoke(IPC_CHANNELS.librarySaveProgress, "b1", next);
 
@@ -149,7 +191,7 @@ describe("library IPC handlers with read-through progress buffer", () => {
   it("preserves and persists queued progress across bookmark, highlight, tag, and metadata updates", () => {
     const initial = makeProgress(0.1, 10);
     const next = makeProgress(0.48, 48);
-    getStore().set("books", [makeBook("b1", initial)]);
+    getStore().set("books", [makeBook("b1", { progress: initial })]);
 
     invoke(IPC_CHANNELS.librarySaveProgress, "b1", next);
     const withBookmark = invoke<ClientBookRecord>(IPC_CHANNELS.librarySaveBookmark, "b1", {
@@ -190,7 +232,7 @@ describe("library IPC handlers with read-through progress buffer", () => {
   it("flushes queued progress into the exported JSON payload in libraryExportData", async () => {
     const initial = makeProgress(0.1, 10);
     const queued = makeProgress(0.72, 72);
-    getStore().set("books", [makeBook("b1", initial)]);
+    getStore().set("books", [makeBook("b1", { progress: initial })]);
 
     invoke(IPC_CHANNELS.librarySaveProgress, "b1", queued);
 
@@ -210,7 +252,7 @@ describe("library IPC handlers with read-through progress buffer", () => {
     const initial = makeProgress(0.1, 10);
     const queued = makeProgress(0.8, 80);
     const importedProgress = makeProgress(0.35, 35);
-    getStore().set("books", [makeBook("b1", initial)]);
+    getStore().set("books", [makeBook("b1", { progress: initial })]);
 
     // Queue progress so the 5000ms debounce timer is active
     invoke(IPC_CHANNELS.librarySaveProgress, "b1", queued);
@@ -248,9 +290,9 @@ describe("library IPC handlers with read-through progress buffer", () => {
   });
 
   it("clears pending progress entries in libraryRemoveBook and libraryRemoveBooks", async () => {
-    const b1 = makeBook("b1", makeProgress(0.1, 10));
-    const b2 = makeBook("b2", makeProgress(0.1, 10));
-    const b3 = makeBook("b3", makeProgress(0.1, 10));
+    const b1 = makeBook("b1", { progress: makeProgress(0.1, 10) });
+    const b2 = makeBook("b2", { progress: makeProgress(0.1, 10) });
+    const b3 = makeBook("b3", { progress: makeProgress(0.1, 10) });
     await fs.writeFile(b1.filePath, "a");
     await fs.writeFile(b2.filePath, "b");
     await fs.writeFile(b3.filePath, "c");
@@ -267,5 +309,174 @@ describe("library IPC handlers with read-through progress buffer", () => {
     await invoke<Promise<ClientBookRecord[]>>(IPC_CHANNELS.libraryRemoveBooks, ["b2", "b3"]);
     expect(getPendingProgress("b2")).toBeUndefined();
     expect(getPendingProgress("b3")).toBeUndefined();
+  });
+});
+
+describe("library IPC removal handlers concurrency", () => {
+  beforeEach(() => {
+    mockRm = true;
+    rmHook = null;
+    backing.clear();
+    handlers.clear();
+    recordOrphanMock.mockClear();
+    initStore();
+    initSessionStore();
+    flushProgressUpdates();
+    registerLibraryHandlers();
+  });
+
+  afterEach(() => {
+    flushProgressUpdates();
+    mockRm = false;
+    rmHook = null;
+  });
+
+  it("keeps both deletions when two libraryRemoveBook calls overlap", async () => {
+    const b1 = makeBook("b1", { filePath: "/library/b1.epub", size: 100 });
+    const b2 = makeBook("b2", { filePath: "/library/b2.epub", size: 100 });
+    const b3 = makeBook("b3", { filePath: "/library/b3.epub", size: 100 });
+    getStore().set("books", [b1, b2, b3]);
+
+    const b1RmStarted = deferred();
+    const b2RmStarted = deferred();
+    const allowB1Rm = deferred();
+    const allowB2Rm = deferred();
+
+    rmHook = async (targetPath: string) => {
+      if (targetPath === b1.filePath) {
+        b1RmStarted.resolve();
+        await allowB1Rm.promise;
+      } else if (targetPath === b2.filePath) {
+        b2RmStarted.resolve();
+        await allowB2Rm.promise;
+      }
+    };
+
+    const removeBook = handlers.get(IPC_CHANNELS.libraryRemoveBook) as (
+      event: unknown,
+      id: string
+    ) => Promise<ClientBookRecord[]>;
+
+    const p1 = removeBook({}, b1.id);
+    const p2 = removeBook({}, b2.id);
+
+    await Promise.all([b1RmStarted.promise, b2RmStarted.promise]);
+
+    allowB1Rm.resolve();
+    await p1;
+
+    allowB2Rm.resolve();
+    const finalResult = await p2;
+
+    expect(finalResult.map((b) => b.id)).toEqual(["b3"]);
+    expect(getStore().get("books", []).map((b) => b.id)).toEqual(["b3"]);
+  });
+
+  it("preserves concurrent imports and progress updates while libraryRemoveBook awaits disk I/O", async () => {
+    const b1 = makeBook("b1", { filePath: "/library/b1.epub", size: 100 });
+    const b2 = makeBook("b2", { filePath: "/library/b2.epub", size: 100 });
+    getStore().set("books", [b1, b2]);
+
+    const rmStarted = deferred();
+    const allowRm = deferred();
+    rmHook = async (targetPath: string) => {
+      if (targetPath === b1.filePath) {
+        rmStarted.resolve();
+        await allowRm.promise;
+      }
+    };
+
+    const removeBook = handlers.get(IPC_CHANNELS.libraryRemoveBook) as (
+      event: unknown,
+      id: string
+    ) => Promise<ClientBookRecord[]>;
+
+    const removePromise = removeBook({}, b1.id);
+    await rmStarted.promise;
+
+    const addedBook = makeBook("b-added", { filePath: "/library/b-added.epub", size: 100 });
+    const updatedProgress: ReaderProgress = {
+      kind: "text",
+      current: 60,
+      total: 100,
+      percent: 0.6,
+      updatedAt: "2026-01-04T00:00:00.000Z"
+    };
+    getStore().set("books", [addedBook, b1, { ...b2, progress: updatedProgress }]);
+
+    allowRm.resolve();
+    const result = await removePromise;
+
+    expect(result.map((b) => b.id)).toEqual(["b-added", "b2"]);
+    expect(result.find((b) => b.id === "b2")?.progress).toEqual(updatedProgress);
+    expect(getStore().get("books", []).map((b) => b.id)).toEqual(["b-added", "b2"]);
+  });
+
+  it("handles overlapping libraryRemoveBooks calls and concurrent additions without losing updates", async () => {
+    const b1 = makeBook("b1", { filePath: "/library/b1.epub", size: 100 });
+    const b2 = makeBook("b2", { filePath: "/library/b2.epub", size: 100 });
+    const b3 = makeBook("b3", { filePath: "/library/b3.epub", size: 100 });
+    const b4 = makeBook("b4", { filePath: "/library/b4.epub", size: 100 });
+    getStore().set("books", [b1, b2, b3, b4]);
+
+    const batch1Started = deferred();
+    const batch2Started = deferred();
+    const allowBatch1 = deferred();
+    const allowBatch2 = deferred();
+
+    rmHook = async (targetPath: string) => {
+      if (targetPath === b1.filePath) {
+        batch1Started.resolve();
+        await allowBatch1.promise;
+      } else if (targetPath === b3.filePath) {
+        batch2Started.resolve();
+        await allowBatch2.promise;
+      }
+    };
+
+    const removeBooks = handlers.get(IPC_CHANNELS.libraryRemoveBooks) as (
+      event: unknown,
+      ids: string[]
+    ) => Promise<ClientBookRecord[]>;
+
+    const p1 = removeBooks({}, ["b1", "b2"]);
+    const p2 = removeBooks({}, ["b3", "b2", "non-existent"]);
+
+    await Promise.all([batch1Started.promise, batch2Started.promise]);
+
+    const concurrentImport = makeBook("b5", { filePath: "/library/b5.epub", size: 100 });
+    getStore().set("books", [concurrentImport, ...getStore().get("books", [])]);
+
+    allowBatch1.resolve();
+    await p1;
+
+    allowBatch2.resolve();
+    const finalResult = await p2;
+
+    expect(finalResult.map((b) => b.id)).toEqual(["b5", "b4"]);
+    expect(getStore().get("books", []).map((b) => b.id)).toEqual(["b5", "b4"]);
+  });
+
+  it("records orphan when fs.rm fails and still removes the book from the fresh store", async () => {
+    const b1 = makeBook("b1", { filePath: "/library/b1.epub", size: 100 });
+    const b2 = makeBook("b2", { filePath: "/library/b2.epub", size: 100 });
+    getStore().set("books", [b1, b2]);
+
+    rmHook = async (targetPath: string) => {
+      if (targetPath === b1.filePath) {
+        throw new Error("EBUSY");
+      }
+    };
+
+    const removeBook = handlers.get(IPC_CHANNELS.libraryRemoveBook) as (
+      event: unknown,
+      id: string
+    ) => Promise<ClientBookRecord[]>;
+
+    const result = await removeBook({}, b1.id);
+
+    expect(recordOrphanMock).toHaveBeenCalledWith(b1.filePath);
+    expect(result.map((b) => b.id)).toEqual(["b2"]);
+    expect(getStore().get("books", []).map((b) => b.id)).toEqual(["b2"]);
   });
 });

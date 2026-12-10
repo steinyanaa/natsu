@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type * as React from "react";
+import { ModalDialog } from "../components/ModalDialog";
 import type { ParsedTextDocument } from "../types";
 import { activeSearchResultId, searchResultCountLabel, searchResultOptionId } from "./searchPanelA11y";
 import { createSearchWorkerCode, type SearchResult } from "./searchChapters";
@@ -32,53 +33,64 @@ export function SearchPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const searchTimerRef = useRef<number | undefined>(undefined);
   const workerRef = useRef<Worker | null>(null);
+  const indexedChaptersRef = useRef<ParsedTextDocument["chapters"] | null>(null);
   const searchIdRef = useRef(0);
 
   useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
+    if (!open) {
+      window.clearTimeout(searchTimerRef.current);
+      searchIdRef.current += 1;
       setQuery("");
       setResults([]);
+      setActiveIndex(0);
     }
   }, [open]);
 
   useEffect(() => {
     return () => {
+      window.clearTimeout(searchTimerRef.current);
       workerRef.current?.terminate();
       workerRef.current = null;
+      indexedChaptersRef.current = null;
     };
   }, []);
 
   const runSearch = useCallback((q: string) => {
     if (q.trim().length < 1) {
+      searchIdRef.current += 1;
       setResults([]);
+      setActiveIndex(0);
       return;
     }
 
     // Create worker on first use
     if (!workerRef.current) {
-      workerRef.current = createSearchWorker();
+      const worker = createSearchWorker();
+      worker.onmessage = (e: MessageEvent<{ id: number; results: SearchResult[] }>) => {
+        // Ignore stale results from previous searches
+        if (e.data.id !== searchIdRef.current) return;
+        setResults(e.data.results);
+        setActiveIndex(0);
+      };
+      workerRef.current = worker;
+      indexedChaptersRef.current = null;
     }
 
     const id = ++searchIdRef.current;
     const worker = workerRef.current;
 
-    // Prepare lightweight data to send (only id, title, plainText)
-    const chaptersData = chapters.map((ch) => ({
-      id: ch.id,
-      title: ch.title,
-      plainText: ch.plainText ?? "",
-    }));
+    if (indexedChaptersRef.current !== chapters) {
+      // Prepare lightweight data to send once per chapters reference (only id, title, plainText)
+      const chaptersData = chapters.map((ch) => ({
+        id: ch.id,
+        title: ch.title,
+        plainText: ch.plainText ?? "",
+      }));
+      worker.postMessage({ type: "index", chapters: chaptersData });
+      indexedChaptersRef.current = chapters;
+    }
 
-    worker.onmessage = (e: MessageEvent<{ id: number; results: SearchResult[] }>) => {
-      // Ignore stale results from previous searches
-      if (e.data.id !== id) return;
-      setResults(e.data.results);
-      setActiveIndex(0);
-    };
-
-    worker.postMessage({ query: q, chapters: chaptersData, id });
+    worker.postMessage({ type: "query", id, query: q });
   }, [chapters]);
 
   const search = useCallback((q: string) => {
@@ -97,16 +109,16 @@ export function SearchPanel({
   if (!open) return null;
 
   return (
-    <div className="search-panel-overlay" onClick={onClose}>
-      <div
-        className="search-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="全书搜索"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalDialog
+      open={open}
+      dialogClassName="search-panel-overlay"
+      ariaLabel="全书搜索"
+      initialFocusRef={inputRef}
+      onClose={onClose}
+    >
+      <div className="search-panel">
         <div className="search-panel-input-row">
-          <Search size={16} className="search-icon" />
+          <Search size={16} className="search-icon" aria-hidden="true" />
           <input
             ref={inputRef}
             className="search-panel-input"
@@ -165,6 +177,6 @@ export function SearchPanel({
           </div>
         )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }

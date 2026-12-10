@@ -4,8 +4,15 @@ import { createTranslator } from "../i18n";
 import { openRarComic, openZipComic, type ComicSource } from "../readers/comic";
 import type { BookRecord, ComicFitMode, ReaderPreferences, ReaderProgress } from "../types";
 import { computeSpreads } from "./comicLayout";
-import { planComicWindow } from "./comicLoadWindow";
-import { anchorSpread, cumulativeOffsets, findSpreadRange } from "./pagedVirtual";
+import { shouldApplyJumpRequest } from "./comicJump";
+import { planComicWindow, selectComicExtractionBatch } from "./comicLoadWindow";
+import {
+  anchorSpread,
+  cumulativeOffsets,
+  findSpreadRange,
+  PAGED_GRID_GAP,
+  PAGED_GRID_TOP_PAD
+} from "./pagedVirtual";
 import { ComicScrubber } from "./ComicScrubber";
 import { PageHud } from "./PageHud";
 import { useComicThumbnails } from "./useComicThumbnails";
@@ -25,13 +32,17 @@ export function ComicPane({
   preferences,
   t,
   jumpRequest,
-  onProgress
+  onJumpHandled,
+  onProgress,
+  onRevealChrome
 }: {
   book: BookRecord;
   preferences: ReaderPreferences;
   t: ReturnType<typeof createTranslator>;
   jumpRequest?: JumpRequest;
+  onJumpHandled?: (token: number) => void;
   onProgress: (progress: ReaderProgress) => void;
+  onRevealChrome?: () => void;
 }) {
   const [pageCount, setPageCount] = useState(0);
   const [pageUrls, setPageUrls] = useState<string[]>([]);
@@ -41,6 +52,8 @@ export function ComicPane({
   const [loadingLabel, setLoadingLabel] = useState(t("loading"));
   // Bumped whenever a spread's measured height changes, to recompute offsets.
   const [measureTick, setMeasureTick] = useState(0);
+  // Bumped when an in-flight extraction finishes and more pages remain in the window.
+  const [extractTick, setExtractTick] = useState(0);
 
   const fit: ComicFitMode = preferences.comicFit ?? "width";
   const layout = preferences.comicLayout ?? "single";
@@ -65,13 +78,17 @@ export function ComicPane({
   const sourceRef = useRef<ComicSource | null>(null);
   const requestedRef = useRef<Set<number>>(new Set());
   const extractedRef = useRef<Set<number>>(new Set());
+  const inFlightRef = useRef<Set<number>>(new Set());
+  const failedInWindowRef = useRef<Set<number>>(new Set());
+  const hasMoreExtractRef = useRef(false);
   const heightsRef = useRef<number[]>([]);
-  const topPadRef = useRef<number>(layout === "webtoon" ? 0 : 82);
+  const topPadRef = useRef<number>(layout === "webtoon" ? 0 : PAGED_GRID_TOP_PAD);
   const figureRefs = useRef<Map<number, HTMLElement>>(new Map());
   const measureRafRef = useRef<number | undefined>(undefined);
   const progressRafRef = useRef<number | undefined>(undefined);
   const stableScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
   const resizeScrollAnchorRef = useRef<PageScrollAnchor | undefined>(undefined);
+  const appliedJumpTokenRef = useRef<number | undefined>(undefined);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const {
     profile: preloadProfile,
@@ -79,30 +96,31 @@ export function ComicPane({
     resetScrollVelocity
   } = useAdaptivePreload(preferences.preloadIntensity);
 
-  const gap = layout === "webtoon" ? 0 : 28;
-  const estimateExtent = useMemo(() => {
+  const gap = layout === "webtoon" ? 0 : PAGED_GRID_GAP;
+  const estimateContentHeight = useMemo(() => {
     if (fit === "height") return Math.max(360, viewport.height - 20);
-    if (layout === "webtoon") return Math.round(viewport.height * 0.9 + gap);
-    if (layout === "double") return Math.round(640 * scale + gap);
-    return Math.round(1120 * scale + gap);
-  }, [fit, layout, scale, viewport.height, gap]);
+    if (layout === "webtoon") return Math.round(viewport.height * 0.9);
+    if (layout === "double") return Math.round(640 * scale);
+    return Math.round(1120 * scale);
+  }, [fit, layout, scale, viewport.height]);
 
   // Reset measured heights when the layout/scale model changes — old
   // measurements no longer describe the new spread geometry.
   useEffect(() => {
     heightsRef.current = [];
+    topPadRef.current = layout === "webtoon" ? 0 : PAGED_GRID_TOP_PAD;
     setMeasureTick((tick) => tick + 1);
   }, [layout, fit, scale, coverSolo]);
 
-  // Per-spread "slot extent" (height incl. trailing gap): measured when seen,
-  // estimated otherwise. Offsets drive both the visible range and the anchor
-  // without ever touching the DOM.
+  // Per-spread content heights: measured when seen, estimated otherwise.
+  // Offsets add the CSS Grid gap once between spreads to drive both the
+  // visible range and the anchor without ever touching the DOM.
   const offsets = useMemo(() => {
-    const extents = spreads.map((_, i) => heightsRef.current[i] ?? estimateExtent);
-    return cumulativeOffsets(extents);
+    const heights = spreads.map((_, i) => heightsRef.current[i] ?? estimateContentHeight);
+    return cumulativeOffsets(heights, gap);
     // measureTick participates so freshly measured heights recompute offsets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spreads, estimateExtent, measureTick]);
+  }, [spreads, estimateContentHeight, gap, measureTick]);
 
   const topPad = topPadRef.current;
   const [visibleStart, visibleEnd] = findSpreadRange(
@@ -141,15 +159,17 @@ export function ComicPane({
     },
     [offsets, spreadOfPage]
   );
+  const restoreScrollAnchorRef = useRef(restoreScrollAnchor);
+  restoreScrollAnchorRef.current = restoreScrollAnchor;
 
   const measureSpread = useCallback((spreadIndex: number) => {
     const el = figureRefs.current.get(spreadIndex);
     if (!el) return;
     if (spreadIndex === 0) topPadRef.current = el.offsetTop;
-    const extent = el.offsetHeight + (layout === "webtoon" ? 0 : 28);
+    const height = el.offsetHeight;
     const prev = heightsRef.current[spreadIndex];
-    if (prev === undefined || Math.abs(prev - extent) > 1) {
-      heightsRef.current[spreadIndex] = extent;
+    if (prev === undefined || Math.abs(prev - height) > 1) {
+      heightsRef.current[spreadIndex] = height;
       if (measureRafRef.current === undefined) {
         measureRafRef.current = window.requestAnimationFrame(() => {
           measureRafRef.current = undefined;
@@ -157,7 +177,7 @@ export function ComicPane({
         });
       }
     }
-  }, [layout]);
+  }, []);
 
   const handleImageLoad = useCallback(
     (pageIndex: number, spreadIndex: number, img: HTMLImageElement) => {
@@ -183,10 +203,14 @@ export function ComicPane({
     const reset = () => {
       requestedRef.current.clear();
       extractedRef.current.clear();
+      inFlightRef.current.clear();
+      failedInWindowRef.current.clear();
+      hasMoreExtractRef.current = false;
       heightsRef.current = [];
       figureRefs.current.clear();
       stableScrollAnchorRef.current = undefined;
       resizeScrollAnchorRef.current = undefined;
+      appliedJumpTokenRef.current = undefined;
       resetScrollVelocity();
     };
 
@@ -234,6 +258,11 @@ export function ComicPane({
     };
   }, [book.fileUrl, book.format, resetScrollVelocity, t]);
 
+  // Clear per-window failures whenever the visible/preload window changes so transient errors can retry.
+  useEffect(() => {
+    failedInWindowRef.current.clear();
+  }, [pageCount, spreads, currentSpread, visibleStart, visibleEnd, preloadProfile]);
+
   // ── Extract / release window ────────────────────────────────────────────────
   useEffect(() => {
     const source = sourceRef.current;
@@ -262,16 +291,27 @@ export function ComicPane({
       });
     }
 
-    let fired = 0;
-    for (const index of plan.extract) {
-      if (requestedRef.current.has(index)) continue;
-      if (fired >= preloadProfile.maxExtractPerTick) break;
-      fired += 1;
+    const { batch, hasMore } = selectComicExtractionBatch({
+      extract: plan.extract,
+      requested: requestedRef.current,
+      inFlightCount: inFlightRef.current.size,
+      maxExtractPerTick: preloadProfile.maxExtractPerTick,
+      skipped: failedInWindowRef.current
+    });
+    hasMoreExtractRef.current = hasMore;
+
+    for (const index of batch) {
       requestedRef.current.add(index);
+      inFlightRef.current.add(index);
       void source
         .extractPage(index)
         .then((url) => {
-          if (sourceRef.current !== source || !url) return;
+          if (sourceRef.current !== source) return;
+          if (!url) {
+            requestedRef.current.delete(index);
+            failedInWindowRef.current.add(index);
+            return;
+          }
           extractedRef.current.add(index);
           setPageUrls((prev) => {
             if (prev[index] === url) return prev;
@@ -281,23 +321,38 @@ export function ComicPane({
           });
         })
         .catch(() => {
+          if (sourceRef.current !== source) return;
           requestedRef.current.delete(index);
+          failedInWindowRef.current.add(index);
+        })
+        .finally(() => {
+          if (sourceRef.current !== source) return;
+          inFlightRef.current.delete(index);
+          if (hasMoreExtractRef.current) {
+            setExtractTick((tick) => tick + 1);
+          }
         });
     }
-  }, [pageCount, spreads, currentSpread, visibleStart, visibleEnd, preloadProfile]);
+  }, [pageCount, spreads, currentSpread, visibleStart, visibleEnd, preloadProfile, extractTick]);
 
   // ── Restore on jump ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!pageCount || !scrollerRef.current || !jumpRequest) return;
+    if (!shouldApplyJumpRequest(jumpRequest, pageCount, Boolean(scrollerRef.current), appliedJumpTokenRef.current)) {
+      return;
+    }
     const frame = requestAnimationFrame(() => {
-      restoreScrollAnchor({
+      const applied = restoreScrollAnchorRef.current({
         pageIndex: jumpRequest.progress.pageIndex,
         pageOffset: jumpRequest.progress.pageOffset,
         percent: jumpRequest.progress.percent
       });
+      if (applied) {
+        appliedJumpTokenRef.current = jumpRequest.token;
+        onJumpHandled?.(jumpRequest.token);
+      }
     });
     return () => cancelAnimationFrame(frame);
-  }, [jumpRequest, pageCount, restoreScrollAnchor]);
+  }, [jumpRequest, pageCount, onJumpHandled]);
 
   const updateProgress = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -447,7 +502,7 @@ export function ComicPane({
         {spreads.map((spread, sIndex) => {
           const visible = sIndex >= visibleStart && sIndex <= visibleEnd;
           const firstPage = spread[0];
-          const minHeight = heightsRef.current[sIndex] ?? estimateExtent;
+          const minHeight = heightsRef.current[sIndex] ?? estimateContentHeight;
           return (
             <figure
               key={`spread-${firstPage}`}
@@ -472,7 +527,7 @@ export function ComicPane({
                     <div
                       key={pi}
                       className="comic-page-loading"
-                      style={{ minHeight: estimateExtent }}
+                      style={{ minHeight: estimateContentHeight }}
                       aria-label={`${t("page")} ${pi + 1}`}
                     />
                   )
@@ -491,6 +546,7 @@ export function ComicPane({
         rtl={rtl}
         onSeek={jumpToPage}
         requestThumb={requestThumb}
+        onFocusCapture={onRevealChrome}
       />
     </div>
   );

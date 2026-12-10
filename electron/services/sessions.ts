@@ -1,5 +1,6 @@
-import Store from "electron-store";
+import type Store from "electron-store";
 import type { ReadingSession } from "../ipc/types.js";
+import { openStoreWithRecovery } from "./storeRecovery.js";
 
 export interface SessionStoreShape {
   sessions: Record<string, ReadingSession[]>;
@@ -11,7 +12,7 @@ let sessionStoreInstance: Store<SessionStoreShape> | undefined;
 
 export function initSessionStore(): Store<SessionStoreShape> {
   if (sessionStoreInstance) return sessionStoreInstance;
-  sessionStoreInstance = new Store<SessionStoreShape>({
+  sessionStoreInstance = openStoreWithRecovery<SessionStoreShape>({
     name: "natsu-sessions",
     defaults: {
       sessions: {}

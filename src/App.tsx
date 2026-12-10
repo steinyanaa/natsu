@@ -440,19 +440,6 @@ export function App() {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <svg className="gooey-filter" aria-hidden="true">
-        <filter id="gooey">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
-          <feColorMatrix
-            in="blur"
-            mode="matrix"
-            values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 20 -9"
-            result="gooey"
-          />
-          <feComposite in="SourceGraphic" in2="gooey" operator="atop" />
-        </filter>
-      </svg>
-
       <aside className="side-rail" aria-label={t("library")}>
         <div className="brand-mark" aria-hidden="true">
           夏

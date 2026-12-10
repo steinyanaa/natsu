@@ -1,9 +1,16 @@
 import { Flame } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { createTranslator } from "../i18n";
-import { HeatmapCalendar } from "./HeatmapCalendar";
-import { ReadingCurve } from "./ReadingCurve";
+import { AccessibleChart } from "./AccessibleChart";
+import { HeatmapCalendar, HeatmapLegend, HeatmapTable } from "./HeatmapCalendar";
+import { ReadingCurve, ReadingCurveTable } from "./ReadingCurve";
 import { getSessionAvgCpm } from "./speedTracker";
+import {
+  buildHeatmapData,
+  buildReadingCurveData,
+  formatHeatmapSummary,
+  formatReadingCurveSummary
+} from "./statsChartUtils";
 import type { BookRecord, DailyReadingStat, GoalStats, ReaderPreferences } from "../types";
 
 export function StatsView({
@@ -59,17 +66,49 @@ export function StatsView({
     return { weekMinutes: Math.round(weekMinutes), activeDays: activeDays.size, topBooks, maxMinutes };
   }, [books]);
 
-  const dailyGoal = preferences.dailyGoalMinutes ?? 30;
+  const heatmapModel = useMemo(
+    () => buildHeatmapData(dailyStats, t),
+    [dailyStats, t]
+  );
+
+  const curveModel = useMemo(
+    () => buildReadingCurveData(dailyStats),
+    [dailyStats]
+  );
+
+  const heatmapSummary = useMemo(
+    () => formatHeatmapSummary(heatmapModel.activeDays, heatmapModel.totalMinutes, preferences.language),
+    [heatmapModel.activeDays, heatmapModel.totalMinutes, preferences.language]
+  );
+
+  const curveSummary = useMemo(
+    () => formatReadingCurveSummary(curveModel.totalMinutes, curveModel.peakMinutes, preferences.language),
+    [curveModel.totalMinutes, curveModel.peakMinutes, preferences.language]
+  );
+
+  const dailyGoal = Math.max(1, preferences.dailyGoalMinutes ?? 30);
   const todayMins = goalStats?.todayMinutes ?? 0;
-  const goalPercent = Math.min(1, todayMins / Math.max(1, dailyGoal));
+  const goalPercent = Math.min(1, todayMins / dailyGoal);
   const streak = goalStats?.streak ?? 0;
   const goalReached = goalStats?.goalReachedToday ?? false;
 
   return (
-    <section className="stats-view">
+    <section
+      className="stats-view"
+      tabIndex={0}
+      aria-label={t("statsRegionLabel")}
+    >
       {/* 今日目标 */}
       <div className="goal-panel">
-        <div className="goal-ring-wrap">
+        <div
+          className="goal-ring-wrap"
+          role="progressbar"
+          aria-label={t("dailyGoal")}
+          aria-valuemin={0}
+          aria-valuemax={dailyGoal}
+          aria-valuenow={todayMins}
+          aria-valuetext={`${todayMins} / ${dailyGoal} ${t("minutesPerDay")}`}
+        >
           <svg className="goal-ring" viewBox="0 0 56 56" aria-hidden="true">
             <circle cx="28" cy="28" r="23" className="goal-ring-bg" />
             <circle
@@ -78,14 +117,14 @@ export function StatsView({
               style={{ strokeDashoffset: `${(1 - goalPercent) * 144.51}` }}
             />
           </svg>
-          <span className="goal-ring-label">{todayMins}m</span>
+          <span className="goal-ring-label" aria-hidden="true">{todayMins}m</span>
         </div>
         <div className="goal-text">
-          <span className="goal-title">{goalReached ? t("goalReached") : t("todayProgress")}</span>
+          <h2 className="goal-title">{goalReached ? t("goalReached") : t("todayProgress")}</h2>
           <span className="goal-sub">{todayMins} / {dailyGoal} {t("minutesPerDay")}</span>
           {streak > 0 && (
             <span className="goal-streak">
-              <Flame size={14} />
+              <Flame size={14} aria-hidden="true" />
               {streak} {t("streakDays")} {t("streak")}
             </span>
           )}
@@ -110,35 +149,86 @@ export function StatsView({
           <span className="stat-label">{t("weeklySpeed")}</span>
         </div>
       </div>
+
       {stats.topBooks.length > 0 ? (
         <div className="stats-chart">
-          <p className="stats-section-label">{t("thisWeek")}</p>
-          {stats.topBooks.map((b) => (
-            <div key={b.title} className="stats-bar-row">
-              <span className="stats-bar-title" title={b.title}>{b.title}</span>
-              <div className="stats-bar-track">
+          <h2 className="stats-section-label">{t("thisWeek")}</h2>
+          {stats.topBooks.map((b) => {
+            const roundedMins = Math.round(b.minutes);
+            const roundedMax = Math.max(1, Math.round(stats.maxMinutes));
+            return (
+              <div key={b.title} className="stats-bar-row">
+                <span className="stats-bar-title" title={b.title}>{b.title}</span>
                 <div
-                  className="stats-bar-fill"
-                  style={{ width: `${Math.round((b.minutes / stats.maxMinutes) * 100)}%` }}
-                />
+                  className="stats-bar-track"
+                  role="progressbar"
+                  aria-label={b.title}
+                  aria-valuemin={0}
+                  aria-valuemax={roundedMax}
+                  aria-valuenow={roundedMins}
+                  aria-valuetext={`${roundedMins}m`}
+                >
+                  <div
+                    className="stats-bar-fill"
+                    style={{ width: `${Math.round((b.minutes / stats.maxMinutes) * 100)}%` }}
+                  />
+                </div>
+                <span className="stats-bar-value">{roundedMins}m</span>
               </div>
-              <span className="stats-bar-value">{Math.round(b.minutes)}m</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <p className="stats-empty">{t("noStats")}</p>
       )}
-      <div className="stats-heatmap">
-        <p className="stats-section-label">{t("heatmapTitle")}</p>
-        <div style={{ overflowX: "auto" }}>
-          <HeatmapCalendar data={dailyStats} />
-        </div>
-      </div>
-      <div className="stats-curve">
-        <p className="stats-section-label">{t("readingTrend")}</p>
-        <ReadingCurve data={dailyStats} />
-      </div>
+
+      <AccessibleChart
+        className="stats-heatmap"
+        title={t("heatmapTitle")}
+        summary={heatmapSummary}
+        chartLabel={t("chartView")}
+        tableLabel={t("tableView")}
+        switcherAriaLabel={`${t("heatmapTitle")} ${t("chartViewSwitcher")}`}
+        renderChart={(summaryId) => (
+          <>
+            <div
+              className="heatmap-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label={t("heatmapScrollRegion")}
+            >
+              <HeatmapCalendar
+                data={dailyStats}
+                model={heatmapModel}
+                t={t}
+                language={preferences.language}
+                describedById={summaryId}
+              />
+            </div>
+            <HeatmapLegend t={t} />
+          </>
+        )}
+        renderTable={() => <HeatmapTable model={heatmapModel} t={t} />}
+      />
+
+      <AccessibleChart
+        className="stats-curve"
+        title={t("readingTrend")}
+        summary={curveSummary}
+        chartLabel={t("chartView")}
+        tableLabel={t("tableView")}
+        switcherAriaLabel={`${t("readingTrend")} ${t("chartViewSwitcher")}`}
+        renderChart={(summaryId) => (
+          <ReadingCurve
+            data={dailyStats}
+            model={curveModel}
+            t={t}
+            language={preferences.language}
+            describedById={summaryId}
+          />
+        )}
+        renderTable={() => <ReadingCurveTable model={curveModel} t={t} />}
+      />
     </section>
   );
 }

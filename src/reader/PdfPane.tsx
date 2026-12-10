@@ -8,6 +8,7 @@ import { nowProgress } from "./utils";
 import { ErrorState, LoadingState } from "./ReaderState";
 import { useRenderQueue, type RenderQueue } from "./useRenderQueue";
 import { isPdfRenderCancellation, nextPdfPageRenderState, type PdfPageRenderState } from "./pdfRenderState";
+import { getPdfCanvasA11yProps, hasSelectablePdfText } from "./pdfTextLayer";
 import { useAdaptivePreload } from "./useAdaptivePreload";
 import * as pdfjs from "pdfjs-dist";
 
@@ -22,10 +23,8 @@ interface PageScrollAnchor {
   percent: number;
 }
 
-interface PdfViewport {
-  width: number;
-  height: number;
-}
+type PdfViewport = ConstructorParameters<typeof pdfjs.TextLayer>[0]["viewport"];
+type PdfTextContent = Exclude<ConstructorParameters<typeof pdfjs.TextLayer>[0]["textContentSource"], ReadableStream>;
 
 interface PdfRenderTask {
   promise: Promise<unknown>;
@@ -35,6 +34,7 @@ interface PdfRenderTask {
 interface PdfPageProxy {
   getViewport: (options: { scale: number }) => PdfViewport;
   render: (options: { canvasContext: CanvasRenderingContext2D; canvas: HTMLCanvasElement; viewport: PdfViewport }) => PdfRenderTask;
+  getTextContent: () => Promise<PdfTextContent>;
 }
 
 interface PdfDocumentProxy {
@@ -142,8 +142,8 @@ export function PdfPane({
         const scroller = scrollerRef.current;
         const containerW = scroller?.clientWidth ?? viewport.height; // viewport.height isn't right; fall back
         const containerH = scroller?.clientHeight ?? 900;
-        const padW = 36;
-        const padH = 28;
+        const padW = 56;
+        const padH = 124;
         const availableW = Math.max(120, containerW - padW);
         const availableH = Math.max(120, containerH - padH);
         let next = autoScale;
@@ -352,9 +352,11 @@ export function PdfPane({
               key={index + 1}
               pdf={pdf}
               pageNumber={index + 1}
+              pageLabel={`${t("page")} ${index + 1}`}
               scale={scale}
               renderQueue={renderQueue}
               errorLabel={t("pdfPageRenderFailed")}
+              imageOnlyLabel={t("pdfPageImageOnly")}
             />
           ) : (
             <figure
@@ -375,25 +377,35 @@ export function PdfPane({
 function PdfPage({
   pdf,
   pageNumber,
+  pageLabel,
   scale,
   renderQueue,
-  errorLabel
+  errorLabel,
+  imageOnlyLabel
 }: {
   pdf: PdfDocumentProxy;
   pageNumber: number;
+  pageLabel: string;
   scale: number;
   renderQueue: RenderQueue;
   errorLabel: string;
+  imageOnlyLabel: string;
 }) {
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textLayerRef = useRef<HTMLDivElement | null>(null);
   const renderVersionRef = useRef(0);
   const [renderState, setRenderState] = useState<PdfPageRenderState>({ status: "idle" });
+  const [hasText, setHasText] = useState(false);
 
   useEffect(() => {
     const version = renderVersionRef.current + 1;
     renderVersionRef.current = version;
     setRenderState({ status: "rendering" });
+    setHasText(false);
+    textLayerRef.current?.replaceChildren();
     let renderTask: PdfRenderTask | undefined;
+    let textLayerTask: pdfjs.TextLayer | undefined;
 
     const queuedTask = renderQueue.enqueue(async (signal) => {
       try {
@@ -403,9 +415,16 @@ function PdfPage({
         const viewport = page.getViewport({ scale });
         const ratio = window.devicePixelRatio || 1;
         const canvas = canvasRef.current;
+        const surface = surfaceRef.current;
         const context = canvas.getContext("2d");
 
         if (!context || signal.aborted || renderVersionRef.current !== version) return;
+
+        if (surface) {
+          surface.style.setProperty("--total-scale-factor", String(viewport.scale));
+          surface.style.width = `${viewport.width}px`;
+          surface.style.height = `${viewport.height}px`;
+        }
 
         canvas.width = Math.floor(viewport.width * ratio);
         canvas.height = Math.floor(viewport.height * ratio);
@@ -423,11 +442,46 @@ function PdfPage({
         }
 
         setRenderState({ status: "ready" });
+
+        try {
+          const textContent = await page.getTextContent();
+          if (signal.aborted || renderVersionRef.current !== version || !textLayerRef.current) {
+            return;
+          }
+
+          const pageHasText = hasSelectablePdfText(textContent.items);
+          textLayerRef.current.replaceChildren();
+
+          if (pageHasText) {
+            textLayerTask = new pdfjs.TextLayer({
+              textContentSource: textContent,
+              container: textLayerRef.current,
+              viewport
+            });
+            await textLayerTask.render();
+
+            if (signal.aborted || renderVersionRef.current !== version) {
+              textLayerTask.cancel();
+              textLayerRef.current?.replaceChildren();
+              return;
+            }
+          }
+
+          setHasText(pageHasText);
+        } catch (textError) {
+          if (signal.aborted || renderVersionRef.current !== version || isPdfRenderCancellation(textError)) {
+            return;
+          }
+          textLayerRef.current?.replaceChildren();
+          setHasText(false);
+        }
       } catch (error) {
         if (signal.aborted || renderVersionRef.current !== version || isPdfRenderCancellation(error)) {
           return;
         }
 
+        textLayerRef.current?.replaceChildren();
+        setHasText(false);
         setRenderState((current) => nextPdfPageRenderState(current, error));
       }
     });
@@ -438,12 +492,26 @@ function PdfPage({
       renderVersionRef.current += 1;
       queuedTask.cancel();
       renderTask?.cancel();
+      textLayerTask?.cancel();
     };
   }, [pageNumber, pdf, renderQueue, scale]);
 
+  const canvasA11yProps = getPdfCanvasA11yProps({
+    hasText,
+    pageLabel,
+    imageOnlyLabel,
+    renderStatus: renderState.status
+  });
+
   return (
-    <figure className={`pdf-page${renderState.status === "error" ? " pdf-page-failed" : ""}`}>
-      <canvas ref={canvasRef} />
+    <figure
+      className={`pdf-page${renderState.status === "error" ? " pdf-page-failed" : ""}`}
+      aria-label={pageLabel}
+    >
+      <div ref={surfaceRef} className="pdf-page-surface">
+        <canvas ref={canvasRef} {...canvasA11yProps} />
+        <div ref={textLayerRef} className="textLayer" />
+      </div>
       <LiveStatus as="div" variant="alert" className="pdf-page-error">
         {renderState.status === "error" ? (
           <>

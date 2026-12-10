@@ -208,7 +208,9 @@ npm run dev
 | `npm run dev` | Vite dev server + Electron with hot reload / 开发模式（热重载） |
 | `npm run typecheck` | Type-check both renderer and Electron tsconfigs / 双 tsconfig 类型检查 |
 | `npm run test:unit` | Run the Vitest unit suite / 运行 Vitest 单元测试 |
+| `npm run verify` | Run `typecheck` and `test:unit` / 运行类型检查与单元测试 |
 | `npm run build` | Build renderer + Electron main process / 构建渲染层与主进程 |
+| `npm run build:ci` | Run `verify` and `build` (full CI check) / 运行完整 CI 检查与构建 |
 | `npm run dist` | Build **and** package the Windows portable `.exe` / 构建并打包便携版 |
 
 Packaged output is written to `release/`. 打包产物输出到 `release/`。
@@ -222,6 +224,21 @@ Unit tests run on [Vitest](https://vitest.dev/) and cover the pure logic on both
 ```bash
 npm run test:unit
 ```
+
+### CI & PR Auto-Merge / 持续集成与 PR 自动合并
+
+The repository includes a GitHub Actions workflow at [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+- **Verify (`verify`)**: Runs `npm run typecheck`, `npm run test:unit`, and `npm run build` on pushes to `master` and on `pull_request` events (`opened`, `synchronize`, `reopened`, `ready_for_review`). Draft PRs are skipped until marked ready for review.
+- **Auto-merge (`auto-merge`)**: Runs after `Verify` passes on non-draft, same-repository PRs (fork PRs are verified without attempting auto-merge). It enables GitHub squash auto-merge via `gh pr merge --auto --squash` (or squash-merges directly if all merge requirements are already satisfied).
+
+仓库内置了 GitHub Actions 工作流 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：`Verify` 在推送到 `master` 及 PR 就绪/更新时运行类型检查、单元测试与构建（自动跳过草稿 PR）；校验通过后，`Auto-merge` 会为非草稿且同仓库的 PR 启用 squash 自动合并（来自 fork 的 PR 仅执行校验，不尝试自动合并）。
+
+#### Required GitHub repository settings / 所需的 GitHub 仓库设置
+
+1. **Enable auto-merge & squash merging** — **Settings → General → Pull Requests**: check **Allow squash merging** and **Allow auto-merge** (optionally enable **Automatically delete head branches**).
+2. **Configure branch protection / ruleset on `master`** — **Settings → Branches** (or **Settings → Rules → Rulesets**): require status checks to pass before merging and add **`Verify`** as a required status check (plus required approvals if you want auto-merge to wait for code review).
+3. **Actions / `GITHUB_TOKEN` permissions** — **Settings → Actions → General → Workflow permissions**: ensure repository/organization policies allow workflows to use job-level write permissions. The workflow defaults to `contents: read` and grants `contents: write` and `pull-requests: write` only to the `auto-merge` job.
 
 ### Project structure / 项目结构
 

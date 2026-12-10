@@ -400,17 +400,20 @@
   opacity: 0.85;
 }
 
+.rail-item-collection:hover,
+.rail-item-collection:focus-visible,
 .rail-item-collection.active {
   opacity: 1;
 }
 
 .rail-item-add-col {
-  opacity: 0.55;
+  opacity: 0.72;
   font-size: 11px;
 }
 
-.rail-item-add-col:hover {
-  opacity: 0.85;
+.rail-item-add-col:hover,
+.rail-item-add-col:focus-visible {
+  opacity: 1;
 }
 
 /* ═══ 书籍选中状态 ══════════════════════════════════════════════════════════ */
@@ -422,7 +425,8 @@
 .tile-selected-badge {
   position: absolute;
   top: 8px;
-  right: 8px;
+  left: 8px;
+  z-index: 6;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -461,6 +465,12 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.book-shelf.grid .tag-dropdown {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: -40px;
 }
 
 .tag-dropdown-item {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { ensureLibraryDir } from "../paths.js";
 import type { BookFormat, BookRecord, ClientBookRecord, ReaderProgress } from "../ipc/types.js";
 import { formatFromPath, titleFromFile } from "./bookFormats.js";
+import { clearOrphan } from "./orphans.js";
 import { bookToClient, getStore, seedFromHash } from "./store.js";
 
 // P0-4: debounce progress writes to avoid full-library JSON rewrite on every page turn
@@ -97,6 +98,7 @@ export async function importOneBook(filePath: string): Promise<ClientBookRecord 
   };
 
   getStore().set("books", [book, ...books]);
+  await clearOrphan(storedPath);
 
   return bookToClient(book);
 }

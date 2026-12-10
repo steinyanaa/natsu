@@ -12,6 +12,7 @@ import {
   bufferLooksLikeFormat,
   hashBuffer
 } from "./library.js";
+import { clearOrphan } from "./orphans.js";
 import { bookToClient, getStore, seedFromHash } from "./store.js";
 import { isZlibUrl, zlibSession } from "./zlib/session.js";
 import type {
@@ -140,6 +141,7 @@ async function importOnlineBuffer(
   };
 
   getStore().set("books", [record, ...books]);
+  await clearOrphan(storedPath);
   return bookToClient(record);
 }
 

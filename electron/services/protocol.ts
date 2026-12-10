@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { contentTypeFor, coverPathFor } from "./covers.js";
-import { getStore } from "./store.js";
+import { getBookProtocolMeta } from "./store.js";
 
 /**
  * Parse an HTTP `Range` request header against a known resource size.
@@ -95,7 +95,7 @@ export async function handleBookProtocol(request: GlobalRequest): Promise<Respon
   }
 
   const id = decodeURIComponent(url.pathname.slice(1));
-  const book = getStore().get("books", []).find((item) => item.id === id);
+  const book = getBookProtocolMeta(id);
 
   if (!book) {
     return new Response("Book not found", { status: 404 });

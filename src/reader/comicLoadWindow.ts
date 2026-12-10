@@ -86,3 +86,52 @@ export function planComicWindow(params: ComicWindowParams): ComicWindowPlan {
 
   return { extract, release };
 }
+
+export interface ComicExtractionBatchParams {
+  /** Candidate page indices in priority order (e.g. `plan.extract`). */
+  extract: readonly number[];
+  /** Page indices already requested (in-flight or extracted). */
+  requested: ReadonlySet<number>;
+  /** Number of extractions currently in flight. */
+  inFlightCount: number;
+  /** Maximum active extractions allowed per tick/window. */
+  maxExtractPerTick: number;
+  /** Optional page indices to skip in the current window (e.g. failed extractions). */
+  skipped?: ReadonlySet<number>;
+}
+
+export interface ComicExtractionBatch {
+  /** Page indices to schedule for extraction now. */
+  batch: number[];
+  /** Whether additional eligible pages remain after filling available slots. */
+  hasMore: boolean;
+}
+
+export function selectComicExtractionBatch(
+  params: ComicExtractionBatchParams
+): ComicExtractionBatch {
+  const cap = Math.max(
+    1,
+    Number.isFinite(params.maxExtractPerTick) ? Math.floor(params.maxExtractPerTick) : 1
+  );
+  const inFlight = Math.max(0, Number.isFinite(params.inFlightCount) ? Math.floor(params.inFlightCount) : 0);
+  const available = Math.max(0, cap - inFlight);
+
+  const batch: number[] = [];
+  let hasMore = false;
+
+  for (const index of params.extract) {
+    if (params.requested.has(index) || params.skipped?.has(index)) {
+      continue;
+    }
+    if (batch.length < available) {
+      batch.push(index);
+    } else {
+      hasMore = true;
+      break;
+    }
+  }
+
+  return { batch, hasMore };
+}
+

@@ -1,5 +1,6 @@
-import Store from "electron-store";
+import type Store from "electron-store";
 import type { ReadingSession } from "../ipc/types.js";
+import { openStoreWithRecovery } from "./storeRecovery.js";
 
 export interface SessionStoreShape {
   sessions: Record<string, ReadingSession[]>;
@@ -11,7 +12,7 @@ let sessionStoreInstance: Store<SessionStoreShape> | undefined;
 
 export function initSessionStore(): Store<SessionStoreShape> {
   if (sessionStoreInstance) return sessionStoreInstance;
-  sessionStoreInstance = new Store<SessionStoreShape>({
+  sessionStoreInstance = openStoreWithRecovery<SessionStoreShape>({
     name: "natsu-sessions",
     defaults: {
       sessions: {}
@@ -71,9 +72,23 @@ export function setSessions(bookId: string, list: ReadingSession[]): void {
   getSessionStore().set("sessions", all);
 }
 
+export function setAllSessions(
+  all: Map<string, ReadingSession[]> | Record<string, ReadingSession[]>
+): void {
+  const entries = all instanceof Map ? all.entries() : Object.entries(all);
+  const next: Record<string, ReadingSession[]> = {};
+  for (const [bookId, list] of entries) {
+    next[bookId] = list.slice(-SESSION_CAP);
+  }
+  getSessionStore().set("sessions", next);
+}
+
 export function appendSession(bookId: string, session: ReadingSession): ReadingSession[] {
-  const next = mergeSessions(getSessions(bookId), [session]);
-  setSessions(bookId, next);
+  const store = getSessionStore();
+  const all = store.get("sessions", {});
+  const next = mergeSessions(all[bookId] ?? [], [session]);
+  all[bookId] = next;
+  store.set("sessions", all);
   return next;
 }
 

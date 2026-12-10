@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol } from "electron";
+import { app, BrowserWindow, dialog, protocol } from "electron";
 import { createWindow } from "./window/createWindow.js";
 import { handleBookProtocol } from "./services/protocol.js";
 import { flushProgressUpdates } from "./services/library.js";
@@ -72,6 +72,18 @@ app.whenReady().then(async () => {
       void createWindow();
     }
   });
+}).catch((error) => {
+  log.error("Fatal error during startup:", error);
+  try {
+    const detail = error instanceof Error ? error.message : String(error);
+    dialog.showErrorBox(
+      "Natsu failed to start",
+      `An unexpected error occurred during startup and Natsu must close.\n\n${detail}`
+    );
+  } catch (dialogError) {
+    log.error("Failed to show startup error dialog:", dialogError);
+  }
+  app.quit();
 });
 
 app.on("before-quit", () => {

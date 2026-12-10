@@ -1,5 +1,6 @@
 import type * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { LiveStatus } from "../components/LiveStatus";
 import type { ZLibStatus } from "../types";
 
 interface ZLibraryManagerProps {
@@ -14,6 +15,7 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
   const [status, setStatus] = useState<PanelStatus>("loading");
   const [zlib, setZlib] = useState<ZLibStatus>({ loggedIn: false });
   const [mirrorInput, setMirrorInput] = useState(baseUrl);
+  const mirrorUrlId = useId();
 
   const updateZlib = (s: ZLibStatus) => {
     setZlib(s);
@@ -62,8 +64,8 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
   return (
     <div className="zlib-manager-card">
       {/* Account status row */}
-      <div className="zlib-status-row">
-        <span className={`zlib-status-dot ${zlib.loggedIn ? "on" : "off"}`} />
+      <LiveStatus as="div" variant="status" className="zlib-status-row">
+        <span className={`zlib-status-dot ${zlib.loggedIn ? "on" : "off"}`} aria-hidden="true" />
         <span className="zlib-status-label">
           {status === "loading" ? "查询中…" : zlib.loggedIn ? "已登录" : "未登录"}
         </span>
@@ -78,7 +80,7 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
         {status === "fetching" ? (
           <span className="zlib-status-email">刷新中…</span>
         ) : null}
-      </div>
+      </LiveStatus>
 
       {/* Quota bar (logged-in only) */}
       {zlib.loggedIn && zlib.remaining !== undefined && zlib.dailyLimit ? (
@@ -98,9 +100,8 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
       {/* Login / logout actions */}
       {zlib.loggedIn ? (
         <button
-          className="soft-button pressable"
+          className="soft-button pressable zlib-logout-btn"
           type="button"
-          style={{ color: "var(--reader-danger, #b3261e)", borderColor: "var(--reader-danger, #b3261e)" }}
           onClick={handleLogout}
         >
           退出登录
@@ -123,9 +124,10 @@ export function ZLibraryManager({ sourceId, baseUrl, onMirrorChange }: ZLibraryM
 
       {/* Mirror URL */}
       <div className="zlib-mirror-row">
-        <p className="zlib-mirror-label">镜像地址</p>
+        <label htmlFor={mirrorUrlId} className="zlib-mirror-label">镜像地址</label>
         <div className="zlib-mirror-input-row">
           <input
+            id={mirrorUrlId}
             className="source-input"
             value={mirrorInput}
             onChange={(e) => setMirrorInput(e.target.value)}

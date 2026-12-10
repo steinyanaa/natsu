@@ -12,6 +12,10 @@ let package = Package(
             name: "NatsuMacCore",
             targets: ["NatsuMacCore"]
         ),
+        .library(
+            name: "NatsuLibraryEngine",
+            targets: ["NatsuLibraryEngine"]
+        ),
         .executable(
             name: "NatsuMac",
             targets: ["NatsuMac"]
@@ -33,6 +37,10 @@ let package = Package(
             name: "NatsuMacCore",
             path: "Sources/NatsuMacCore"
         ),
+        .target(
+            name: "NatsuLibraryEngine",
+            path: "Sources/NatsuLibraryEngine"
+        ),
         .executableTarget(
             name: "NatsuMac",
             dependencies: ["NatsuMacCore"],
@@ -42,6 +50,11 @@ let package = Package(
             name: "NatsuMacTests",
             dependencies: ["NatsuMacCore"],
             path: "Tests/NatsuMacTests"
+        ),
+        .testTarget(
+            name: "NatsuLibraryEngineTests",
+            dependencies: ["NatsuLibraryEngine"],
+            path: "Tests/NatsuLibraryEngineTests"
         ),
         .target(
             name: "CLibMobi",
@@ -53,9 +66,19 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CLibUnrar",
+            path: "Sources/CLibUnrar",
+            publicHeadersPath: "include",
+            cSettings: [
+                .headerSearchPath("include"),
+                .unsafeFlags(["-std=c99"])
+            ]
+        ),
+        .target(
             name: "NatsuCore",
             dependencies: [
                 "CLibMobi",
+                "CLibUnrar",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             path: "Sources/NatsuCore",
@@ -80,6 +103,18 @@ let package = Package(
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             path: "Tests/NatsuCoreTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
+        .testTarget(
+            name: "NatsuReaderUITests",
+            dependencies: [
+                "NatsuReaderUI",
+                "NatsuCore",
+                .product(name: "ZIPFoundation", package: "ZIPFoundation")
+            ],
+            path: "Tests/NatsuReaderUITests",
             swiftSettings: [
                 .swiftLanguageMode(.v5)
             ]

@@ -24,6 +24,19 @@ public enum ReadingDirection: String, Codable, CaseIterable, Sendable {
     case rtl
 }
 
+public enum ComicNightFilter: String, Codable, CaseIterable, Sendable {
+    case off
+    case sepia
+    case dim
+    case invert
+}
+
+public enum ReaderPreloadIntensity: String, Codable, CaseIterable, Sendable {
+    case low
+    case balanced
+    case high
+}
+
 public enum ChapterLayout: String, Codable, Equatable, Sendable {
     case reflow
     case fixed
@@ -218,6 +231,8 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
     public var readingDirection: ReadingDirection
     public var comicCoverSolo: Bool
     public var mangaSnapToPage: Bool
+    public var comicNightFilter: ComicNightFilter
+    public var preloadIntensity: ReaderPreloadIntensity
     public var reduceMotion: Bool
 
     public init(
@@ -236,6 +251,8 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
         readingDirection: ReadingDirection = .ltr,
         comicCoverSolo: Bool = true,
         mangaSnapToPage: Bool = true,
+        comicNightFilter: ComicNightFilter = .off,
+        preloadIntensity: ReaderPreloadIntensity = .balanced,
         reduceMotion: Bool = false
     ) {
         self.readerMode = readerMode
@@ -253,6 +270,8 @@ public struct ReaderPreferences: Codable, Equatable, Sendable {
         self.readingDirection = readingDirection
         self.comicCoverSolo = comicCoverSolo
         self.mangaSnapToPage = mangaSnapToPage
+        self.comicNightFilter = comicNightFilter
+        self.preloadIntensity = preloadIntensity
         self.reduceMotion = reduceMotion
     }
 }

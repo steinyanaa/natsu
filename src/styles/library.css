@@ -375,6 +375,14 @@
   pointer-events: auto;
 }
 
+@media (hover: none), (pointer: coarse) {
+  .book-shelf.grid .book-actions {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+}
+
 .book-shelf.grid .book-actions .soft-button {
   display: none;
 }

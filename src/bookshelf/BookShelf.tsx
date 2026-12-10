@@ -10,6 +10,7 @@ import {
 import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
+import { IconButton } from "../components/IconButton";
 import { classifyCoverEdgeTone, sampleElementEdgeLuminance } from "../reader/edgeLuminance";
 import type { createTranslator } from "../i18n";
 import type { BookRecord, Collection, ReaderProgress } from "../types";
@@ -196,25 +197,25 @@ export function BookShelf({
                 <span>{book.progress ? t("continueReading") : t("open")}</span>
               </button>
               <AdaptiveGlassCapsule
-                as="button"
-                type="button"
+                as={IconButton}
                 variant="icon-button"
                 tone={actionTone}
                 backingBoost={actionBoost}
                 className="icon-button pressable"
+                label={`${t("editMetadata")}: ${book.title}`}
                 title={t("editMetadata")}
                 onClick={() => onEdit(book)}
               >
                 <Pencil size={17} />
               </AdaptiveGlassCapsule>
               <AdaptiveGlassCapsule
-                as="button"
-                type="button"
+                as={IconButton}
                 variant="icon-button"
                 tone={actionTone}
                 backingBoost={actionBoost}
                 className="icon-button pressable"
-                title="重新抓取封面"
+                label={`${t("refetchCover")}: ${book.title}`}
+                title={t("refetchCover")}
                 disabled={fetchingCoverIds.has(book.id)}
                 onClick={() => onRefetchCover(book)}
               >
@@ -225,13 +226,15 @@ export function BookShelf({
               {collections.length > 0 && (
                 <div className="tag-menu-anchor">
                   <AdaptiveGlassCapsule
-                    as="button"
-                    type="button"
+                    as={IconButton}
                     variant="icon-button"
                     tone={actionTone}
                     backingBoost={actionBoost}
                     className="icon-button pressable"
+                    label={`${t("addToCollection")}: ${book.title}`}
                     title={t("addToCollection")}
+                    expanded={isTagMenuOpen}
+                    controls={isTagMenuOpen ? `tag-dropdown-${book.id}` : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
                       setTagMenuBook(isTagMenuOpen ? null : book);
@@ -240,21 +243,27 @@ export function BookShelf({
                     <Tag size={17} />
                   </AdaptiveGlassCapsule>
                   {isTagMenuOpen && (
-                    <div className="tag-dropdown" onClick={(e) => e.stopPropagation()}>
+                    <div
+                      id={`tag-dropdown-${book.id}`}
+                      className="tag-dropdown"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {collections.map((col) => {
                         const inCol = col.bookIds.includes(book.id);
                         return (
                           <button
                             key={col.id}
+                            type="button"
                             className={`tag-dropdown-item${inCol ? " active" : ""}`}
+                            aria-pressed={inCol}
                             onClick={() => {
                               onToggleCollection(col.id, book.id, !inCol);
                               setTagMenuBook(null);
                             }}
                           >
-                            <FolderOpen size={14} />
+                            <FolderOpen size={14} aria-hidden="true" />
                             <span>{col.name}</span>
-                            {inCol && <span className="tag-check">✓</span>}
+                            {inCol && <span className="tag-check" aria-hidden="true">✓</span>}
                           </button>
                         );
                       })}
@@ -263,12 +272,12 @@ export function BookShelf({
                 </div>
               )}
               <AdaptiveGlassCapsule
-                as="button"
-                type="button"
+                as={IconButton}
                 variant="icon-button"
                 tone={actionTone}
                 backingBoost={actionBoost}
                 className="icon-button pressable"
+                label={`${t("remove")}: ${book.title}`}
                 title={t("remove")}
                 onClick={() => onRemove(book)}
               >

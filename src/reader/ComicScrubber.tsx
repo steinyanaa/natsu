@@ -2,6 +2,7 @@ import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
 import { AdaptiveGlassCapsule } from "../components/AdaptiveGlassCapsule";
 import { useReaderChromeContext } from "./ReaderChromeContext";
+import { resolveComicScrubberKeyPage } from "./comicScrubberKeyboard";
 
 /**
  * Page seek bar for comic/image readers (which have no chapter scrubber).
@@ -14,7 +15,8 @@ export function ComicScrubber({
   rtl,
   onSeek,
   requestThumb,
-  backingBoost
+  backingBoost,
+  onFocusCapture
 }: {
   /** Total pages. */
   pageCount: number;
@@ -24,6 +26,7 @@ export function ComicScrubber({
   onSeek: (pageIndex: number) => void;
   requestThumb: (index: number) => string | undefined;
   backingBoost?: number;
+  onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   const { bottomBackingBoost } = useReaderChromeContext();
   const effectiveBoost = backingBoost ?? bottomBackingBoost;
@@ -69,6 +72,17 @@ export function ComicScrubber({
     draggingRef.current = false;
   }, []);
 
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const nextPage = resolveComicScrubberKeyPage(e.key, currentPage, pageCount, rtl);
+      if (nextPage === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onSeek(nextPage);
+    },
+    [currentPage, onSeek, pageCount, rtl]
+  );
+
   if (pageCount <= 1) return null;
 
   const fillRatio = pageCount > 1 ? currentPage / (pageCount - 1) : 0;
@@ -76,7 +90,7 @@ export function ComicScrubber({
   const thumbUrl = hover ? requestThumb(hover.page) : undefined;
 
   return (
-    <div className="comic-scrubber" aria-hidden>
+    <div className="comic-scrubber" onFocusCapture={onFocusCapture}>
       <AdaptiveGlassCapsule
         variant="scrubber"
         backingBoost={effectiveBoost}
@@ -85,6 +99,13 @@ export function ComicScrubber({
         <div
           ref={trackRef}
           className="comic-scrubber-track"
+          role="slider"
+          tabIndex={0}
+          aria-valuemin={1}
+          aria-valuemax={pageCount}
+          aria-valuenow={currentPage + 1}
+          aria-label="Page progress"
+          onKeyDown={handleKeyDown}
           onPointerDown={handleDown}
           onPointerMove={handleMove}
           onPointerUp={endDrag}

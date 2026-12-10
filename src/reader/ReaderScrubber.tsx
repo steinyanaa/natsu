@@ -220,6 +220,7 @@ export function ReaderScrubber({
                 className={`reader-scrubber-chapter-dot${isNear ? " near-dot" : ""}`}
                 style={{ left: `${dotPercent}%` }}
                 title={getChapterLabel(chapter, flatToc)}
+                aria-hidden="true"
                 onPointerEnter={() => setHoverDotIndex(i)}
                 onPointerLeave={() => setHoverDotIndex(undefined)}
                 onClick={(e) => {

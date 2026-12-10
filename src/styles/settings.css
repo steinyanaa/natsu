@@ -9,7 +9,8 @@
   box-shadow: var(--glass-specular-rim), -24px 0 80px rgb(0 0 0 / 26%);
   backdrop-filter: var(--glass-tier-sheet-blur);
   transform: translateX(106%);
-  transition: transform var(--motion-slow) var(--ease-spring);
+  visibility: hidden;
+  transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear var(--motion-slow);
   z-index: 30;
   overflow: hidden auto;
   will-change: transform;
@@ -55,6 +56,8 @@
 
 .settings-panel.open {
   transform: translateX(0);
+  visibility: visible;
+  transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear 0s;
 }
 
 @keyframes panel-shutter-sheen {

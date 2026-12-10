@@ -140,6 +140,7 @@ export function ReadingCurve({
               points={points}
               stroke="var(--heatmap-ink-strong, var(--md-sys-color-primary, #1565c0))"
               strokeWidth="2.2"
+              vectorEffect="non-scaling-stroke"
               fill="none"
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -176,10 +177,20 @@ export function ReadingCurve({
 
       {/* Crisp HTML X-axis date labels outside the SVG */}
       <div className="reading-curve-xaxis" aria-hidden="true">
-        {resolvedModel.labelIndices.map((idx) => {
+        {resolvedModel.labelIndices.map((idx, pos) => {
           const day = resolvedModel.days[idx];
           if (!day) return null;
-          return <span key={day.date}>{day.date.slice(5)}</span>;
+          const alignClass =
+            pos === 0
+              ? " reading-curve-label-start"
+              : pos === resolvedModel.labelIndices.length - 1
+                ? " reading-curve-label-end"
+                : "";
+          return (
+            <span key={day.date} className={`reading-curve-label${alignClass}`}>
+              {day.date.slice(5)}
+            </span>
+          );
         })}
       </div>
     </div>

@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check, Plus } from "lucide-react";
 import type { BookSourcePreset, OnlineSource } from "../types";
 import { BOOK_SOURCE_PRESETS } from "./presets";
@@ -17,6 +17,7 @@ export function PresetsRow({
 }) {
   const [promptId, setPromptId] = useState<string | null>(null);
   const [urlDraft, setUrlDraft] = useState("");
+  const mirrorUrlId = useId();
 
   const isActive = (preset: BookSourcePreset) =>
     currentSources.some((s) => s.id === preset.id || (s.name === preset.name && s.kind === preset.kind));
@@ -95,7 +96,7 @@ export function PresetsRow({
   return (
     <div className="presets-row">
       <p className="presets-label">预设书源</p>
-      <div className="presets-chips">
+      <div className="presets-chips" role="group" aria-label="预设书源">
         {BOOK_SOURCE_PRESETS.map((preset) => {
           const active = isActive(preset);
           return (
@@ -104,9 +105,10 @@ export function PresetsRow({
               type="button"
               title={preset.description}
               className={`preset-chip${active ? " active" : ""}`}
+              aria-pressed={active}
               onClick={() => handleChipClick(preset)}
             >
-              {active ? <Check size={13} /> : <Plus size={13} />}
+              {active ? <Check size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
               {preset.name}
             </button>
           );
@@ -116,9 +118,12 @@ export function PresetsRow({
         const preset = BOOK_SOURCE_PRESETS.find((p) => p.id === promptId)!;
         return (
           <div className="preset-url-prompt">
-            <p className="preset-url-hint">{preset.description} — 请粘贴镜像地址：</p>
+            <label htmlFor={mirrorUrlId} className="preset-url-hint">
+              {preset.description} — 请粘贴镜像地址：
+            </label>
             <div className="preset-url-row">
               <input
+                id={mirrorUrlId}
                 className="source-input"
                 placeholder="https://..."
                 value={urlDraft}

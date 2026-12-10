@@ -111,7 +111,7 @@ export function ReadingCurve({ data }: Props) {
             y={VIEW_HEIGHT - 4}
             fontSize="9"
             textAnchor="middle"
-            fill="var(--md-sys-color-on-surface-variant, #666)"
+            fill="var(--md-sys-color-on-surface-variant, var(--reader-muted))"
           >
             {label}
           </text>

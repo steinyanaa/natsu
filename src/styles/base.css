@@ -29,34 +29,60 @@
 }
 
 :root[data-theme="ramune"] {
-  --md-sys-color-primary: #35a7d8;
+  --md-sys-color-primary: #00668a;
   --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-rgb: 0 102 138;
   --md-sys-color-secondary: #ffc4d6;
+  --md-sys-color-secondary-container: #d1e5f4;
   --md-sys-color-tertiary: #ffe27a;
   --md-sys-color-surface: #ffffff;
+  --md-sys-color-on-surface: #1b3440;
+  --md-sys-color-surface-variant: #dce3e9;
+  --md-sys-color-on-surface-variant: #455e68;
+  --md-sys-color-surface-container-lowest: #ffffff;
   --md-sys-color-surface-container: #eef8fc;
+  --md-sys-color-surface-container-high: #e4f1f7;
+  --md-sys-color-surface-container-highest: #dae9f0;
+  --md-sys-color-outline: #61747e;
   --md-sys-color-outline-variant: #cfe6ee;
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-inverse-surface: #2c3134;
+  --md-sys-color-inverse-on-surface: #eef1f4;
+  --natsu-streak-color: #b23c00;
   --reader-bg: #f7fcff;
   --reader-ink: #1b3440;
-  --reader-muted: #607984;
-  --reader-accent: #35a7d8;
+  --reader-muted: #455e68;
+  --reader-accent: #00668a;
   --reader-warm: #ffb5c7;
   --reader-paper: #fffefa;
   --cover-shade: rgb(15 39 48 / 78%);
 }
 
 :root[data-theme="seaside"] {
-  --md-sys-color-primary: #2c9c87;
+  --md-sys-color-primary: #006b5c;
   --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-rgb: 0 107 92;
   --md-sys-color-secondary: #ff9f80;
+  --md-sys-color-secondary-container: #cde8e0;
   --md-sys-color-tertiary: #f7d36d;
   --md-sys-color-surface: #fffdf6;
+  --md-sys-color-on-surface: #173b3b;
+  --md-sys-color-surface-variant: #dae5e1;
+  --md-sys-color-on-surface-variant: #47615a;
+  --md-sys-color-surface-container-lowest: #ffffff;
   --md-sys-color-surface-container: #edf8f3;
+  --md-sys-color-surface-container-high: #e2f1eb;
+  --md-sys-color-surface-container-highest: #d7eae3;
+  --md-sys-color-outline: #5d746e;
   --md-sys-color-outline-variant: #c7e5dc;
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-inverse-surface: #2b3230;
+  --md-sys-color-inverse-on-surface: #ecf2ef;
+  --natsu-streak-color: #b23c00;
   --reader-bg: #f8fff9;
   --reader-ink: #173b3b;
-  --reader-muted: #647c75;
-  --reader-accent: #2c9c87;
+  --reader-muted: #47615a;
+  --reader-accent: #006b5c;
   --reader-warm: #ffb08f;
   --reader-paper: #fffaf0;
   --cover-shade: rgb(12 50 47 / 78%);
@@ -66,11 +92,24 @@
   color-scheme: dark;
   --md-sys-color-primary: #ffb64d;
   --md-sys-color-on-primary: #211404;
+  --md-sys-color-primary-rgb: 255 182 77;
   --md-sys-color-secondary: #ff8177;
+  --md-sys-color-secondary-container: #38446b;
   --md-sys-color-tertiary: #b69cf3;
   --md-sys-color-surface: #17203f;
+  --md-sys-color-on-surface: #f8eddd;
+  --md-sys-color-surface-variant: #313c61;
+  --md-sys-color-on-surface-variant: #bac3dd;
+  --md-sys-color-surface-container-lowest: #101831;
   --md-sys-color-surface-container: #202b52;
+  --md-sys-color-surface-container-high: #28345e;
+  --md-sys-color-surface-container-highest: #323f6e;
+  --md-sys-color-outline: #8f9bb8;
   --md-sys-color-outline-variant: #485579;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-inverse-surface: #f8eddd;
+  --md-sys-color-inverse-on-surface: #17203f;
+  --natsu-streak-color: #ffb599;
   --reader-bg: #101831;
   --reader-ink: #f8eddd;
   --reader-muted: #bac3dd;
@@ -86,11 +125,24 @@
   color-scheme: dark;
   --md-sys-color-primary: #8ab4f8;
   --md-sys-color-on-primary: #0b1d34;
+  --md-sys-color-primary-rgb: 138 180 248;
   --md-sys-color-secondary: #c58af9;
+  --md-sys-color-secondary-container: #394457;
   --md-sys-color-tertiary: #fdd663;
   --md-sys-color-surface: #202124;
+  --md-sys-color-on-surface: #e8eaed;
+  --md-sys-color-surface-variant: #35363a;
+  --md-sys-color-on-surface-variant: #bdc1c6;
+  --md-sys-color-surface-container-lowest: #111418;
   --md-sys-color-surface-container: #292a2d;
+  --md-sys-color-surface-container-high: #303134;
+  --md-sys-color-surface-container-highest: #3c4043;
+  --md-sys-color-outline: #8e9196;
   --md-sys-color-outline-variant: #3c4043;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-inverse-surface: #e8eaed;
+  --md-sys-color-inverse-on-surface: #202124;
+  --natsu-streak-color: #ffb599;
   --reader-bg: #111418;
   --reader-ink: #e8eaed;
   --reader-muted: #bdc1c6;
@@ -759,6 +811,64 @@ input:focus-visible {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (forced-colors: active) {
+  .side-rail,
+  .settings-panel,
+  .reader-toolbar,
+  .dialog-card,
+  .command-palette,
+  .stat-card,
+  .goal-panel {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid ButtonBorder;
+    backdrop-filter: none;
+  }
+
+  .side-rail::before,
+  .settings-panel::before,
+  .reader-toolbar::before {
+    display: none;
+  }
+
+  .toggle-switch {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1.5px solid ButtonBorder;
+  }
+
+  .toggle-switch.checked {
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .toggle-thumb {
+    background: CanvasText;
+  }
+
+  .toggle-switch.checked .toggle-thumb {
+    background: Canvas;
+  }
+
+  .goal-ring-bg {
+    stroke: ButtonBorder;
+  }
+
+  .goal-ring-fill,
+  .goal-ring-fill.reached {
+    stroke: Highlight;
+  }
+
+  .stats-bar-track {
+    background: Canvas;
+    border: 1px solid ButtonBorder;
+  }
+
+  .stats-bar-fill {
+    background: Highlight;
   }
 }
 

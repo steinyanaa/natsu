@@ -99,7 +99,7 @@ export function HeatmapCalendar({ data }: Props) {
           x={col * STEP}
           y={LABEL_HEIGHT - 4}
           fontSize="9"
-          fill="var(--md-sys-color-on-surface-variant, #666)"
+          fill="var(--md-sys-color-on-surface-variant, var(--reader-muted))"
         >
           {label}
         </text>
